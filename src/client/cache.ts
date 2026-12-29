@@ -1,277 +1,298 @@
-/**
- * Response caching implementation
- * @module client/cache
- */
+import { ConfigManager, getConfig } from '../config/manager.js';
+import { logMessage } from '../utils/logger.js';
 
-import type { CacheEntry } from './types.js';
+interface MemoryEntry {
+  data: ArrayBuffer;
+  cachedAt: number;
+  ttl: number;
+  byteLength: number;
+}
 
-/**
- * In-memory cache for HTTP responses
- * Uses LRU (Least Recently Used) eviction when max size is reached
- *
- * @example
- * ```typescript
- * const cache = new ResponseCache(100, 60000); // 100 entries, 60s TTL
- * cache.set('key1', { data: 'value' });
- * const value = cache.get('key1');
- * ```
- */
-export class ResponseCache {
-  private cache = new Map<string, CacheEntry>();
-  private accessOrder = new Map<string, number>();
-  private accessCounter = 0;
+const CACHE_FILE_RE = /^[0-9a-f]{32}\.(?:parquet|csv(?:\.gz)?)$/;
 
-  /**
-   * Maximum number of entries to store
-   * @private
-   */
-  private readonly maxSize: number;
+export class MemoryByteCache {
+  private readonly entries = new Map<string, MemoryEntry>();
+  private totalBytes = 0;
+  private maxEntries: number;
+  private maxBytes: number;
 
-  /**
-   * Default TTL (Time To Live) in milliseconds
-   * @private
-   */
-  private readonly defaultTtl: number;
-
-  /**
-   * Create a new ResponseCache
-   *
-   * @param maxSize - Maximum number of cache entries (default: 1000)
-   * @param defaultTtl - Default TTL in milliseconds (default: 3600000 = 1 hour)
-   */
-  constructor(maxSize = 1000, defaultTtl = 3600000) {
-    this.maxSize = maxSize;
-    this.defaultTtl = defaultTtl;
+  constructor(maxEntries = 100, maxBytes = 128 * 1024 * 1024) {
+    this.maxEntries = Math.max(0, maxEntries);
+    this.maxBytes = Math.max(0, maxBytes);
   }
 
-  /**
-   * Get an item from cache if it exists and hasn't expired
-   * Automatically removes expired entries
-   *
-   * @param key - Cache key
-   * @returns Cached value or undefined if not found/expired
-   *
-   * @example
-   * ```typescript
-   * const data = cache.get<User>('user:123');
-   * if (data) {
-   *   console.log('Cache hit!', data);
-   * }
-   * ```
-   */
-  get<T>(key: string): T | undefined {
-    const entry = this.cache.get(key);
+  configure(maxEntries: number, maxBytes: number): void {
+    this.maxEntries = Math.max(0, maxEntries);
+    this.maxBytes = Math.max(0, maxBytes);
+    this.evictToFit(0, 0);
+  }
 
-    if (!entry) {
+  get(key: string, maxAgeMs?: number): ArrayBuffer | undefined {
+    const entry = this.entries.get(key);
+    if (!entry) return undefined;
+
+    const age = Date.now() - entry.cachedAt;
+    if (age >= entry.ttl) {
+      this.entries.delete(key);
+      this.totalBytes -= entry.byteLength;
+      return undefined;
+    }
+    if (maxAgeMs !== undefined && age >= maxAgeMs) {
       return undefined;
     }
 
-    // Check if expired
-    const now = Date.now();
-    if (now - entry.cachedAt > entry.ttl) {
-      this.cache.delete(key);
-      this.accessOrder.delete(key);
-      return undefined;
-    }
-
-    // Update access order for LRU
-    this.accessOrder.set(key, ++this.accessCounter);
-
-    return entry.data as T;
+    this.touch(key, entry);
+    return entry.data;
   }
 
-  /**
-   * Store an item in cache
-   * Evicts oldest entry if at max capacity
-   *
-   * @param key - Cache key
-   * @param data - Data to cache
-   * @param ttl - Time to live in milliseconds (optional, uses default if not provided)
-   * @param etag - HTTP ETag header value (optional)
-   * @param lastModified - HTTP Last-Modified header value (optional)
-   *
-   * @example
-   * ```typescript
-   * cache.set('user:123', userData, 300000); // 5 minute TTL
-   * cache.set('api:data', response, undefined, 'etag-123');
-   * ```
-   */
-  set<T>(key: string, data: T, ttl?: number, etag?: string, lastModified?: string): void {
-    // Evict oldest entry if at capacity
-    if (this.cache.size >= this.maxSize && !this.cache.has(key)) {
-      this.evictOldest();
+  delete(key: string): void {
+    const existing = this.entries.get(key);
+    if (!existing) return;
+    this.entries.delete(key);
+    this.totalBytes -= existing.byteLength;
+  }
+
+  private touch(key: string, entry: MemoryEntry): void {
+    this.entries.delete(key);
+    this.entries.set(key, entry);
+  }
+
+  set(key: string, data: ArrayBuffer, ttl: number, cachedAt = Date.now()): void {
+    const byteLength = data.byteLength;
+    if (this.maxEntries === 0 || byteLength > this.maxBytes || Date.now() - cachedAt >= ttl) {
+      return;
     }
 
-    const entry: CacheEntry<T> = {
+    const existing = this.entries.get(key);
+    if (existing) {
+      this.entries.delete(key);
+      this.totalBytes -= existing.byteLength;
+    }
+
+    this.evictToFit(1, byteLength);
+
+    this.entries.set(key, {
       data,
-      cachedAt: Date.now(),
-      ttl: ttl ?? this.defaultTtl,
-      etag: etag ?? '',
-      lastModified: lastModified ?? '',
-    };
-
-    this.cache.set(key, entry);
-    this.accessOrder.set(key, ++this.accessCounter);
+      cachedAt,
+      ttl,
+      byteLength,
+    });
+    this.totalBytes += byteLength;
   }
 
-  /**
-   * Check if a key exists and hasn't expired
-   *
-   * @param key - Cache key to check
-   * @returns True if key exists and hasn't expired
-   *
-   * @example
-   * ```typescript
-   * if (cache.has('user:123')) {
-   *   console.log('User data is cached');
-   * }
-   * ```
-   */
-  has(key: string): boolean {
-    return this.get(key) !== undefined;
-  }
-
-  /**
-   * Delete an entry from cache
-   *
-   * @param key - Cache key to delete
-   * @returns True if the entry existed and was deleted
-   *
-   * @example
-   * ```typescript
-   * cache.delete('user:123');
-   * ```
-   */
-  delete(key: string): boolean {
-    this.accessOrder.delete(key);
-    return this.cache.delete(key);
-  }
-
-  /**
-   * Clear all entries from cache
-   *
-   * @example
-   * ```typescript
-   * cache.clear(); // Remove all cached entries
-   * ```
-   */
   clear(): void {
-    this.cache.clear();
-    this.accessOrder.clear();
-    this.accessCounter = 0;
+    this.entries.clear();
+    this.totalBytes = 0;
   }
 
-  /**
-   * Get number of entries in cache
-   *
-   * @returns Current number of cached entries
-   *
-   * @example
-   * ```typescript
-   * console.log(`Cache has ${cache.size} entries`);
-   * ```
-   */
-  get size(): number {
-    return this.cache.size;
-  }
-
-  /**
-   * Get cache statistics
-   *
-   * @returns Object containing cache size, max size, and list of keys
-   *
-   * @example
-   * ```typescript
-   * const stats = cache.stats();
-   * console.log(`Using ${stats.size}/${stats.maxSize} cache slots`);
-   * console.log('Cached keys:', stats.entries);
-   * ```
-   */
-  stats(): { size: number; maxSize: number; entries: string[] } {
+  stats(): { size: number; maxSize: number; totalBytes: number; maxBytes: number } {
     return {
-      size: this.cache.size,
-      maxSize: this.maxSize,
-      entries: Array.from(this.cache.keys()),
+      size: this.entries.size,
+      maxSize: this.maxEntries,
+      totalBytes: this.totalBytes,
+      maxBytes: this.maxBytes,
     };
   }
 
-  /**
-   * Evict expired entries
-   * Removes all entries that have exceeded their TTL
-   *
-   * @returns Number of entries evicted
-   *
-   * @example
-   * ```typescript
-   * const evicted = cache.evictExpired();
-   * console.log(`Evicted ${evicted} expired entries`);
-   * ```
-   */
-  evictExpired(): number {
-    const now = Date.now();
-    let evicted = 0;
-
-    for (const [key, entry] of this.cache.entries()) {
-      if (now - entry.cachedAt > entry.ttl) {
-        this.cache.delete(key);
-        this.accessOrder.delete(key);
-        evicted++;
-      }
-    }
-
-    return evicted;
-  }
-
-  /**
-   * Evict the oldest (least recently used) entry
-   * @private
-   */
-  private evictOldest(): void {
-    if (this.cache.size === 0) return;
-
-    // Find key with lowest access counter
-    let oldestKey: string | undefined;
-    let oldestAccess = Infinity;
-
-    for (const [key, access] of this.accessOrder.entries()) {
-      if (access < oldestAccess) {
-        oldestAccess = access;
-        oldestKey = key;
-      }
-    }
-
-    if (oldestKey) {
-      this.cache.delete(oldestKey);
-      this.accessOrder.delete(oldestKey);
+  private evictToFit(incomingEntries: number, incomingBytes: number): void {
+    while (
+      this.entries.size > 0 &&
+      (this.entries.size + incomingEntries > this.maxEntries ||
+        this.totalBytes + incomingBytes > this.maxBytes)
+    ) {
+      const oldestKey = this.entries.keys().next().value;
+      if (oldestKey === undefined) break;
+      const oldest = this.entries.get(oldestKey);
+      this.entries.delete(oldestKey);
+      if (oldest) this.totalBytes -= oldest.byteLength;
     }
   }
+}
 
-  /**
-   * Generate a cache key from URL and options
-   * Creates a deterministic key by sorting options alphabetically
-   *
-   * @param url - Request URL
-   * @param options - Request options (optional)
-   * @returns Cache key string
-   *
-   * @example
-   * ```typescript
-   * const key1 = ResponseCache.generateKey('/api/users', { page: 1, limit: 10 });
-   * const key2 = ResponseCache.generateKey('/api/users', { limit: 10, page: 1 });
-   * // key1 === key2 (options are sorted)
-   * ```
-   */
-  static generateKey(url: string, options?: Record<string, unknown>): string {
-    if (!options || Object.keys(options).length === 0) {
-      return url;
+function extensionFromUrl(url: string): string {
+  const clean = url.split('?')[0]?.toLowerCase() ?? '';
+  if (clean.endsWith('.csv.gz')) return 'csv.gz';
+  if (clean.endsWith('.csv')) return 'csv';
+  return 'parquet';
+}
+
+async function resolveNodeCacheDir(configuredDir?: string): Promise<string> {
+  const [os, path] = await Promise.all([import('node:os'), import('node:path')]);
+  if (configuredDir) {
+    if (configuredDir === '~') return os.homedir();
+    if (configuredDir.startsWith('~/') || configuredDir.startsWith('~\\')) {
+      return path.join(os.homedir(), configuredDir.slice(2));
     }
+    return configuredDir;
+  }
+  const xdg = typeof process !== 'undefined' ? process.env['XDG_CACHE_HOME'] : undefined;
+  const base = xdg && xdg.length > 0 ? xdg : path.join(os.homedir(), '.cache');
+  return path.join(base, 'nflreadts');
+}
 
-    // Sort keys for consistent hashing
-    const sorted = Object.keys(options)
-      .sort()
-      .map((key) => `${key}=${JSON.stringify(options[key])}`)
-      .join('&');
+async function filesystemCachePath(url: string, configuredDir?: string): Promise<string> {
+  const [crypto, path, dir] = await Promise.all([
+    import('node:crypto'),
+    import('node:path'),
+    resolveNodeCacheDir(configuredDir),
+  ]);
+  const hash = crypto.createHash('md5').update(url).digest('hex');
+  return path.join(dir, `${hash}.${extensionFromUrl(url)}`);
+}
 
-    return `${url}?${sorted}`;
+async function readFilesystemCache(
+  url: string,
+  ttl: number,
+  configuredDir?: string
+): Promise<{ data: ArrayBuffer; cachedAt: number } | undefined> {
+  try {
+    const [fs, filePath] = await Promise.all([
+      import('node:fs/promises'),
+      filesystemCachePath(url, configuredDir),
+    ]);
+    let stat;
+    try {
+      stat = await fs.stat(filePath);
+    } catch {
+      return undefined;
+    }
+    const age = Date.now() - stat.mtimeMs;
+    if (age >= ttl) {
+      if (age >= Math.max(ttl, getConfig().cache.ttl)) {
+        await fs.unlink(filePath).catch(() => undefined);
+      }
+      return undefined;
+    }
+    const buf = await fs.readFile(filePath);
+    return {
+      data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
+      cachedAt: stat.mtimeMs,
+    };
+  } catch (error) {
+    logMessage('warn', `Failed to read cache file for ${url}`, error);
+    return undefined;
+  }
+}
+
+async function writeFilesystemCache(
+  url: string,
+  data: ArrayBuffer,
+  configuredDir?: string
+): Promise<void> {
+  try {
+    const [fs, path, filePath] = await Promise.all([
+      import('node:fs/promises'),
+      import('node:path'),
+      filesystemCachePath(url, configuredDir),
+    ]);
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    const tmpPath = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+    try {
+      await fs.writeFile(tmpPath, new Uint8Array(data));
+      await fs.rename(tmpPath, filePath);
+    } catch (writeErr) {
+      await fs.unlink(tmpPath).catch(() => undefined);
+      throw writeErr;
+    }
+  } catch (error) {
+    logMessage('warn', `Failed to write cache file for ${url}`, error);
+  }
+}
+
+async function clearFilesystemCache(configuredDir?: string): Promise<void> {
+  try {
+    const [fs, path, dir] = await Promise.all([
+      import('node:fs/promises'),
+      import('node:path'),
+      resolveNodeCacheDir(configuredDir),
+    ]);
+    let entries: string[];
+    try {
+      entries = await fs.readdir(dir);
+    } catch {
+      return;
+    }
+    await Promise.all(
+      entries
+        .filter((name) => CACHE_FILE_RE.test(name))
+        .map((name) => fs.unlink(path.join(dir, name)).catch(() => undefined))
+    );
+  } catch (error) {
+    logMessage('warn', 'Failed to clear filesystem cache', error);
+  }
+}
+
+export function isFilesystemCacheEnabled(): boolean {
+  const { storage } = getConfig().cache;
+  return (
+    (storage === 'filesystem' || storage === 'persistent') &&
+    typeof process !== 'undefined' &&
+    Boolean(process.versions?.node)
+  );
+}
+
+const memoryCache = new MemoryByteCache();
+
+ConfigManager.subscribe((config) => {
+  memoryCache.configure(config.cache.maxSize, config.cache.maxBytes);
+});
+
+export function getMemoryCachedBytes(url: string, maxAgeMs?: number): ArrayBuffer | undefined {
+  return memoryCache.get(url, maxAgeMs);
+}
+
+export async function getDiskCachedBytes(
+  url: string,
+  ttl: number
+): Promise<ArrayBuffer | undefined> {
+  if (!isFilesystemCacheEnabled()) return undefined;
+  const { cacheDir } = getConfig().cache;
+  const disk = await readFilesystemCache(url, ttl, cacheDir);
+  if (disk !== undefined) {
+    memoryCache.set(url, disk.data, ttl, disk.cachedAt);
+    return disk.data;
+  }
+  return undefined;
+}
+
+export async function evictCachedBytes(url: string): Promise<void> {
+  memoryCache.delete(url);
+  if (isFilesystemCacheEnabled()) {
+    try {
+      const [fs, filePath] = await Promise.all([
+        import('node:fs/promises'),
+        filesystemCachePath(url, getConfig().cache.cacheDir),
+      ]);
+      await fs.unlink(filePath).catch(() => undefined);
+    } catch (error) {
+      logMessage('warn', `Failed to evict cache file for ${url}`, error);
+    }
+  }
+}
+
+export async function setCachedBytes(url: string, data: ArrayBuffer, ttl: number): Promise<void> {
+  memoryCache.set(url, data, ttl);
+  if (isFilesystemCacheEnabled()) {
+    const { cacheDir } = getConfig().cache;
+    await writeFilesystemCache(url, data, cacheDir);
+  }
+}
+
+export function getMemoryCacheStats(): {
+  size: number;
+  maxSize: number;
+  totalBytes: number;
+  maxBytes: number;
+} {
+  return memoryCache.stats();
+}
+
+/**
+ * Clears all cached nflverse downloads from memory and (when enabled) the filesystem cache.
+ */
+export async function clearCache(): Promise<void> {
+  memoryCache.clear();
+  if (isFilesystemCacheEnabled()) {
+    await clearFilesystemCache(getConfig().cache.cacheDir);
   }
 }

@@ -1,199 +1,71 @@
-/**
- * Tests for error types
- */
-
-import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
 
 import {
-  ErrorCode,
-  NflReadError,
-  NetworkError,
-  TimeoutError,
-  RateLimitError,
   DataNotFoundError,
-  InvalidDataError,
-  ValidationError,
-  Ok,
   Err,
-  isOk,
+  ErrorCode,
+  InvalidDataError,
+  NetworkError,
+  NflReadError,
+  Ok,
+  RequestAbortedError,
+  TimeoutError,
+  ValidationError,
   isErr,
+  isOk,
+  mapError,
+  mapResult,
   unwrap,
   unwrapOr,
-  mapResult,
-  mapError,
-} from '../../src/types/error.js';
+  version,
+} from '../../src/index.js';
+import { toNflReadError } from '../../src/types/error.js';
 
-describe('Error Types', () => {
-  describe('NflReadError', () => {
-    it('should create error with message and code', () => {
-      const error = new NflReadError('Test error', ErrorCode.UNKNOWN_ERROR);
+describe('errors, Result helpers, and package metadata', () => {
+  it('exports all error classes and ErrorCode as runtime values', () => {
+    const net = new NetworkError('net');
+    const timeout = new TimeoutError('timeout');
+    const aborted = new RequestAbortedError('aborted');
+    const missing = new DataNotFoundError('missing');
+    const invalid = new InvalidDataError('invalid');
+    const val = new ValidationError('bad', ErrorCode.INVALID_SEASON);
 
-      expect(error.message).toBe('Test error');
-      expect(error.code).toBe(ErrorCode.UNKNOWN_ERROR);
-      expect(error.name).toBe('NflReadError');
-    });
+    expect(net).toBeInstanceOf(NflReadError);
+    expect(net.code).toBe(ErrorCode.NETWORK_ERROR);
+    expect(timeout.code).toBe(ErrorCode.TIMEOUT);
+    expect(aborted.code).toBe(ErrorCode.REQUEST_ABORTED);
+    expect(missing.code).toBe(ErrorCode.DATA_NOT_FOUND);
+    expect(invalid.code).toBe(ErrorCode.INVALID_DATA);
+    expect(val.code).toBe(ErrorCode.INVALID_SEASON);
+    expect(net.toJSON()['code']).toBe(ErrorCode.NETWORK_ERROR);
 
-    it('should create error with context', () => {
-      const context = { season: 2023, team: 'KC' };
-      const error = new NflReadError('Test error', ErrorCode.DATA_NOT_FOUND, context);
-
-      expect(error.context).toEqual(context);
-    });
-
-    it('should create error with cause', () => {
-      const cause = new Error('Original error');
-      const error = new NflReadError('Wrapped error', ErrorCode.NETWORK_ERROR, undefined, cause);
-
-      expect(error.cause).toBe(cause);
-    });
-
-    it('should convert to JSON', () => {
-      const error = new NflReadError('Test', ErrorCode.TIMEOUT, { foo: 'bar' });
-      const json = error.toJSON();
-
-      expect(json.name).toBe('NflReadError');
-      expect(json.message).toBe('Test');
-      expect(json.code).toBe(ErrorCode.TIMEOUT);
-      expect(json.context).toEqual({ foo: 'bar' });
-      expect(json.stack).toBeDefined();
-    });
+    expect(toNflReadError(net)).toBe(net);
+    expect(toNflReadError(new Error('plain'))).toBeInstanceOf(NflReadError);
+    expect(toNflReadError('str').message).toBe('str');
   });
 
-  describe('Specific Error Types', () => {
-    it('should create NetworkError', () => {
-      const error = new NetworkError('Network failed');
-      expect(error).toBeInstanceOf(NetworkError);
-      expect(error).toBeInstanceOf(NflReadError);
-      expect(error.code).toBe(ErrorCode.NETWORK_ERROR);
-    });
+  it('implements Ok/Err Result combinators', () => {
+    const ok = Ok(42);
+    const err = Err(new NetworkError('fail'));
 
-    it('should create TimeoutError', () => {
-      const error = new TimeoutError('Request timed out');
-      expect(error).toBeInstanceOf(TimeoutError);
-      expect(error.code).toBe(ErrorCode.TIMEOUT);
-    });
-
-    it('should create RateLimitError with resetAt', () => {
-      const resetAt = Date.now() + 60000;
-      const error = new RateLimitError('Rate limited', resetAt);
-      expect(error).toBeInstanceOf(RateLimitError);
-      expect(error.code).toBe(ErrorCode.RATE_LIMIT);
-      expect(error.resetAt).toBe(resetAt);
-    });
-
-    it('should create DataNotFoundError', () => {
-      const error = new DataNotFoundError('Data not found');
-      expect(error).toBeInstanceOf(DataNotFoundError);
-      expect(error.code).toBe(ErrorCode.DATA_NOT_FOUND);
-    });
-
-    it('should create InvalidDataError', () => {
-      const error = new InvalidDataError('Invalid data format');
-      expect(error).toBeInstanceOf(InvalidDataError);
-      expect(error.code).toBe(ErrorCode.INVALID_DATA);
-    });
-
-    it('should create ValidationError', () => {
-      const error = new ValidationError('Invalid season', ErrorCode.INVALID_SEASON);
-      expect(error).toBeInstanceOf(ValidationError);
-      expect(error.code).toBe(ErrorCode.INVALID_SEASON);
-    });
+    expect(isOk(ok)).toBe(true);
+    expect(isErr(err)).toBe(true);
+    expect(unwrap(ok)).toBe(42);
+    expect(() => unwrap(err)).toThrow(NetworkError);
+    expect(unwrapOr(ok, 0)).toBe(42);
+    expect(unwrapOr(err, 0)).toBe(0);
+    expect(mapResult(ok, (n) => n * 2)).toEqual({ ok: true, value: 84 });
+    expect(mapResult(err, (n: number) => n * 2)).toBe(err);
+    expect(mapError(err, (e) => e.code)).toEqual({ ok: false, error: ErrorCode.NETWORK_ERROR });
+    expect(mapError(ok, () => 'x')).toBe(ok);
   });
 
-  describe('Result Type', () => {
-    it('should create Ok result', () => {
-      const result = Ok(42);
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.value).toBe(42);
-      }
-    });
-
-    it('should create Err result', () => {
-      const error = new NflReadError('Test');
-      const result = Err(error);
-      expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.error).toBe(error);
-      }
-    });
-
-    it('should check if result is Ok', () => {
-      const okResult = Ok(42);
-      const errResult = Err(new NflReadError('Test'));
-
-      expect(isOk(okResult)).toBe(true);
-      expect(isOk(errResult)).toBe(false);
-    });
-
-    it('should check if result is Err', () => {
-      const okResult = Ok(42);
-      const errResult = Err(new NflReadError('Test'));
-
-      expect(isErr(okResult)).toBe(false);
-      expect(isErr(errResult)).toBe(true);
-    });
-
-    it('should unwrap Ok result', () => {
-      const result = Ok(42);
-      expect(unwrap(result)).toBe(42);
-    });
-
-    it('should throw when unwrapping Err result', () => {
-      const error = new NflReadError('Test');
-      const result = Err(error);
-      expect(() => unwrap(result)).toThrow(error);
-    });
-
-    it('should unwrap with default value', () => {
-      const okResult = Ok(42);
-      const errResult = Err(new NflReadError('Test'));
-
-      expect(unwrapOr(okResult, 0)).toBe(42);
-      expect(unwrapOr(errResult, 0)).toBe(0);
-    });
-
-    it('should map Ok result value', () => {
-      const result = Ok(42);
-      const mapped = mapResult(result, (x) => x * 2);
-
-      expect(isOk(mapped)).toBe(true);
-      if (isOk(mapped)) {
-        expect(mapped.value).toBe(84);
-      }
-    });
-
-    it('should not map Err result value', () => {
-      const error = new NflReadError('Test');
-      const result = Err(error);
-      const mapped = mapResult(result, (x: number) => x * 2);
-
-      expect(isErr(mapped)).toBe(true);
-      if (isErr(mapped)) {
-        expect(mapped.error).toBe(error);
-      }
-    });
-
-    it('should map Err result error', () => {
-      const error = new NflReadError('Test', ErrorCode.UNKNOWN_ERROR);
-      const result = Err(error);
-      const mapped = mapError(result, (e) => new NetworkError(e.message));
-
-      expect(isErr(mapped)).toBe(true);
-      if (isErr(mapped)) {
-        expect(mapped.error).toBeInstanceOf(NetworkError);
-        expect(mapped.error.message).toBe('Test');
-      }
-    });
-
-    it('should not map Ok result error', () => {
-      const result = Ok(42);
-      const mapped = mapError(result, (e: Error) => new NetworkError(e.message));
-
-      expect(isOk(mapped)).toBe(true);
-      if (isOk(mapped)) {
-        expect(mapped.value).toBe(42);
-      }
-    });
+  it('keeps fallback version aligned with package.json', () => {
+    const pkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as {
+      version: string;
+    };
+    expect(version).toBe(pkg.version);
   });
 });

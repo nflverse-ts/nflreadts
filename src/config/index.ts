@@ -1,10 +1,15 @@
-/**
- * Configuration module for nflreadts
- * @module config
- */
+export { DEFAULT_CONFIG, detectEnvironment, getEnvironmentDefaults } from './defaults.js';
+export { loadConfigFromEnv } from './env.js';
+export { ConfigManager, configure, getConfig } from './manager.js';
 
-// Public API - User-facing configuration functions
-export { configure, getConfig } from './manager.js';
-
-// Public API - Configuration types
-export type { NflReadConfig, PartialNflReadConfig } from './types.js';
+export type {
+  CacheConfig,
+  CacheStorage,
+  DataSourceConfig,
+  Environment,
+  HttpConfig,
+  LogConfig,
+  LogLevelName,
+  NflReadConfig,
+  PartialNflReadConfig,
+} from './types.js';

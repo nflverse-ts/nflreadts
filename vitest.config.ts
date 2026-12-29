@@ -10,6 +10,7 @@ export default defineConfig({
       exclude: [
         'node_modules/',
         'dist/',
+        'scripts/',
         'tests/',
         '**/*.d.ts',
         'src/types/',

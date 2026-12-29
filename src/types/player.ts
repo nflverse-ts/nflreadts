@@ -1,8 +1,3 @@
-/**
- * Player data type definitions
- * @module types/player
- */
-
 import type { DateString, Position, Season, TeamAbbr } from './common.js';
 import type { LoadOptions } from './utils.js';
 
@@ -16,7 +11,6 @@ import type { LoadOptions } from './utils.js';
  * @see https://nflreadr.nflverse.com/reference/load_players.html
  */
 export interface PlayerRecord {
-  // ===== NAMES =====
   /** GSIS ID - primary nflverse player identifier */
   gsis_id: string;
   /** Full display name (e.g., "Patrick Mahomes") */
@@ -34,23 +28,21 @@ export interface PlayerRecord {
   /** Name suffix (e.g., "Jr.", "III") */
   suffix: string | null;
 
-  // ===== EXTERNAL IDS =====
   /** Elias Sports Bureau ID */
   esb_id: string | null;
   /** NFL.com player ID */
-  nfl_id: number | null;
+  nfl_id: string | number | null;
   /** Pro Football Reference ID */
   pfr_id: string | null;
   /** Pro Football Focus ID */
-  pff_id: number | null;
+  pff_id: string | number | null;
   /** Over The Cap ID */
-  otc_id: number | null;
+  otc_id: string | number | null;
   /** ESPN player ID */
-  espn_id: number | null;
+  espn_id: string | number | null;
   /** NFL smart ID (UUID-style identifier derived from the ESB ID) */
   smart_id: string | null;
 
-  // ===== BIOGRAPHICAL =====
   /** Birth date (YYYY-MM-DD) */
   birth_date: DateString | null;
   /** Position group (QB, RB, WR, OL, DL, LB, DB, SPEC, etc.) */
@@ -72,9 +64,8 @@ export interface PlayerRecord {
   /** College conference */
   college_conference: string | null;
 
-  // ===== CAREER =====
   /** Jersey number */
-  jersey_number: number | null;
+  jersey_number: string | number | null;
   /** First NFL season */
   rookie_season: Season | null;
   /** Most recent NFL season */
@@ -94,7 +85,6 @@ export interface PlayerRecord {
   /** PFF roster status */
   pff_status: string | null;
 
-  // ===== DRAFT =====
   /** Draft year */
   draft_year: Season | null;
   /** Draft round */
@@ -105,13 +95,4 @@ export interface PlayerRecord {
   draft_team: TeamAbbr | null;
 }
 
-/**
- * Options for loading player data
- */
-export interface LoadPlayersOptions extends LoadOptions {
-  /**
-   * Data format - 'csv' or 'parquet'
-   * @default 'parquet'
-   */
-  format?: 'csv' | 'parquet';
-}
+export type LoadPlayersOptions = LoadOptions<PlayerRecord>;

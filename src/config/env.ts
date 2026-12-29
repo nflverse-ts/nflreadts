@@ -1,110 +1,94 @@
-/**
- * Environment variable support for configuration
- * @module config/env
- */
+import type { CacheStorage, LogLevelName, PartialNflReadConfig } from './types.js';
 
-import type { PartialNflReadConfig } from './types.js';
+const VALID_LOG_LEVELS = new Set<string>(['error', 'warn', 'info', 'debug']);
+const VALID_STORAGE = new Set<string>(['memory', 'filesystem', 'persistent']);
 
-/**
- * Get environment variable value (Node.js only)
- */
-function getEnvVar(key: string): string | undefined {
-  if (typeof process !== 'undefined' && process.env) {
-    return process.env[key];
-  }
-  return undefined;
+function readEnv(key: string): string | undefined {
+  return typeof process !== 'undefined' ? process.env[key] : undefined;
 }
 
-/**
- * Parse boolean from string
- */
-function parseBoolean(value: string | undefined): boolean | undefined {
+function parseBoolEnv(value: string | undefined): boolean | undefined {
   if (value === undefined) return undefined;
-  const lower = value.toLowerCase();
+  const lower = value.trim().toLowerCase();
   if (lower === 'true' || lower === '1' || lower === 'yes') return true;
   if (lower === 'false' || lower === '0' || lower === 'no') return false;
   return undefined;
 }
 
-/**
- * Parse number from string
- */
-function parseNumber(value: string | undefined): number | undefined {
+function parseIntEnv(value: string | undefined): number | undefined {
   if (value === undefined) return undefined;
-  const num = Number(value);
-  return isNaN(num) ? undefined : num;
+  const trimmed = value.trim();
+  if (trimmed === '') return undefined;
+  const num = Number(trimmed);
+  return Number.isFinite(num) ? num : undefined;
 }
 
 /**
- * Load configuration from environment variables
- * Environment variable format: NFLREADTS_<SECTION>_<KEY>
- * Only works in Node.js environments
- *
- * @returns Partial configuration object loaded from environment variables
- *
- * @example
- * Environment variables:
- * - NFLREADTS_HTTP_TIMEOUT=60000
- * - NFLREADTS_CACHE_ENABLED=true
- * - NFLREADTS_LOGGING_DEBUG=true
- *
- * ```typescript
- * const envConfig = loadConfigFromEnv();
- * // Returns: { http: { timeout: 60000 }, cache: { enabled: true }, ... }
- * ```
+ * Reads `NFLREADTS_*` environment variables in Node.js.
+ * Does not read `.env` files from the working directory.
  */
 export function loadConfigFromEnv(): PartialNflReadConfig {
   const config: PartialNflReadConfig = {};
 
-  // HTTP configuration
-  const httpTimeout = parseNumber(getEnvVar('NFLREADTS_HTTP_TIMEOUT'));
-  const httpRetries = parseNumber(getEnvVar('NFLREADTS_HTTP_RETRIES'));
-  const httpRetryDelay = parseNumber(getEnvVar('NFLREADTS_HTTP_RETRY_DELAY'));
-  const httpUserAgent = getEnvVar('NFLREADTS_HTTP_USER_AGENT');
+  const timeout = parseIntEnv(readEnv('NFLREADTS_HTTP_TIMEOUT'));
+  const retries = parseIntEnv(readEnv('NFLREADTS_HTTP_RETRIES'));
+  const retryDelay = parseIntEnv(readEnv('NFLREADTS_HTTP_RETRY_DELAY'));
+  const concurrency = parseIntEnv(readEnv('NFLREADTS_HTTP_CONCURRENCY'));
+  const userAgent = readEnv('NFLREADTS_HTTP_USER_AGENT');
 
   if (
-    httpTimeout !== undefined ||
-    httpRetries !== undefined ||
-    httpRetryDelay !== undefined ||
-    httpUserAgent !== undefined
+    timeout !== undefined ||
+    retries !== undefined ||
+    retryDelay !== undefined ||
+    concurrency !== undefined ||
+    userAgent !== undefined
   ) {
     config.http = {};
-    if (httpTimeout !== undefined) config.http.timeout = httpTimeout;
-    if (httpRetries !== undefined) config.http.retries = httpRetries;
-    if (httpRetryDelay !== undefined) config.http.retryDelay = httpRetryDelay;
-    if (httpUserAgent !== undefined) config.http.userAgent = httpUserAgent;
+    if (timeout !== undefined) config.http.timeout = timeout;
+    if (retries !== undefined) config.http.retries = retries;
+    if (retryDelay !== undefined) config.http.retryDelay = retryDelay;
+    if (concurrency !== undefined) config.http.concurrency = concurrency;
+    if (userAgent !== undefined) config.http.userAgent = userAgent;
   }
 
-  // Cache configuration
-  const cacheEnabled = parseBoolean(getEnvVar('NFLREADTS_CACHE_ENABLED'));
-  const cacheTtl = parseNumber(getEnvVar('NFLREADTS_CACHE_TTL'));
-  const cacheMaxSize = parseNumber(getEnvVar('NFLREADTS_CACHE_MAX_SIZE'));
+  const cacheEnabled = parseBoolEnv(readEnv('NFLREADTS_CACHE_ENABLED'));
+  const cacheTtl = parseIntEnv(readEnv('NFLREADTS_CACHE_TTL'));
+  const cacheMaxSize = parseIntEnv(readEnv('NFLREADTS_CACHE_MAX_SIZE'));
+  const cacheMaxBytes = parseIntEnv(readEnv('NFLREADTS_CACHE_MAX_BYTES'));
+  const cacheStorage = readEnv('NFLREADTS_CACHE_STORAGE');
+  const cacheDir = readEnv('NFLREADTS_CACHE_DIR');
 
-  if (cacheEnabled !== undefined || cacheTtl !== undefined || cacheMaxSize !== undefined) {
+  if (
+    cacheEnabled !== undefined ||
+    cacheTtl !== undefined ||
+    cacheMaxSize !== undefined ||
+    cacheMaxBytes !== undefined ||
+    cacheStorage !== undefined ||
+    cacheDir !== undefined
+  ) {
     config.cache = {};
     if (cacheEnabled !== undefined) config.cache.enabled = cacheEnabled;
     if (cacheTtl !== undefined) config.cache.ttl = cacheTtl;
     if (cacheMaxSize !== undefined) config.cache.maxSize = cacheMaxSize;
+    if (cacheMaxBytes !== undefined) config.cache.maxBytes = cacheMaxBytes;
+    if (cacheStorage !== undefined && VALID_STORAGE.has(cacheStorage)) {
+      config.cache.storage = cacheStorage as CacheStorage;
+    }
+    if (cacheDir !== undefined) config.cache.cacheDir = cacheDir;
   }
 
-  // Data sources configuration
-  const dataSourceBaseUrl = getEnvVar('NFLREADTS_DATA_SOURCE_BASE_URL');
-
-  if (dataSourceBaseUrl !== undefined) {
-    config.dataSources = {
-      baseUrl: dataSourceBaseUrl,
-    };
+  const baseUrl = readEnv('NFLREADTS_DATA_SOURCE_BASE_URL');
+  if (baseUrl !== undefined) {
+    config.dataSources = { baseUrl };
   }
 
-  // Logging configuration
-  const loggingDebug = parseBoolean(getEnvVar('NFLREADTS_LOGGING_DEBUG'));
-  const loggingLevel = getEnvVar('NFLREADTS_LOGGING_LEVEL');
-
-  if (loggingDebug !== undefined || loggingLevel !== undefined) {
+  const debug = parseBoolEnv(readEnv('NFLREADTS_LOGGING_DEBUG'));
+  const level = readEnv('NFLREADTS_LOGGING_LEVEL');
+  if (debug !== undefined || level !== undefined) {
     config.logging = {};
-    if (loggingDebug !== undefined) config.logging.debug = loggingDebug;
-    if (loggingLevel !== undefined && ['error', 'warn', 'info', 'debug'].includes(loggingLevel)) {
-      config.logging.level = loggingLevel as 'error' | 'warn' | 'info' | 'debug';
+    if (debug !== undefined) config.logging.debug = debug;
+    if (level !== undefined && VALID_LOG_LEVELS.has(level)) {
+      config.logging.level = level as LogLevelName;
     }
   }
 

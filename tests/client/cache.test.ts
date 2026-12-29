@@ -1,218 +1,130 @@
-/**
- * Tests for ResponseCache
- */
+import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  clearCache,
+  getDiskCachedBytes,
+  getMemoryCachedBytes,
+  getMemoryCacheStats,
+  MemoryByteCache,
+  setCachedBytes,
+} from '../../src/client/cache.js';
+import { ConfigManager, configure } from '../../src/config/manager.js';
 
-import { ResponseCache } from '../../src/client/cache.js';
+function buf(size: number, fill = 1): ArrayBuffer {
+  const arr = new Uint8Array(size);
+  arr.fill(fill);
+  return arr.buffer;
+}
 
-describe('ResponseCache', () => {
-  let cache: ResponseCache;
+describe('MemoryByteCache', () => {
+  it('evicts least-recently-used entries by entry limit in O(1) order', () => {
+    const cache = new MemoryByteCache(2, 1024);
+    cache.set('a', buf(10, 1), 60_000);
+    cache.set('b', buf(10, 2), 60_000);
+    // Touch 'a' so 'b' becomes LRU
+    expect(cache.get('a')).toBeDefined();
+    cache.set('c', buf(10, 3), 60_000);
 
-  beforeEach(() => {
-    cache = new ResponseCache(5, 1000); // Max 5 items, 1 second TTL
+    expect(cache.get('b')).toBeUndefined();
+    expect(cache.get('a')).toBeDefined();
+    expect(cache.get('c')).toBeDefined();
+    expect(cache.stats().size).toBe(2);
   });
 
-  describe('Basic Operations', () => {
-    it('should store and retrieve values', () => {
-      cache.set('key1', 'value1');
-      expect(cache.get('key1')).toBe('value1');
-    });
+  it('enforces maxBytes budget and skips entries larger than maxBytes', () => {
+    const cache = new MemoryByteCache(10, 25);
+    cache.set('a', buf(10), 60_000);
+    cache.set('b', buf(10), 60_000);
+    expect(cache.stats().totalBytes).toBe(20);
 
-    it('should return undefined for missing keys', () => {
-      expect(cache.get('nonexistent')).toBeUndefined();
-    });
+    cache.set('c', buf(10), 60_000);
+    expect(cache.get('a')).toBeUndefined();
+    expect(cache.stats().totalBytes).toBe(20);
 
-    it('should check if key exists', () => {
-      cache.set('key1', 'value1');
-      expect(cache.has('key1')).toBe(true);
-      expect(cache.has('key2')).toBe(false);
-    });
-
-    it('should delete entries', () => {
-      cache.set('key1', 'value1');
-      expect(cache.delete('key1')).toBe(true);
-      expect(cache.has('key1')).toBe(false);
-      expect(cache.delete('key1')).toBe(false);
-    });
-
-    it('should clear all entries', () => {
-      cache.set('key1', 'value1');
-      cache.set('key2', 'value2');
-      expect(cache.size).toBe(2);
-
-      cache.clear();
-      expect(cache.size).toBe(0);
-      expect(cache.has('key1')).toBe(false);
-    });
-
-    it('should track size correctly', () => {
-      expect(cache.size).toBe(0);
-      cache.set('key1', 'value1');
-      expect(cache.size).toBe(1);
-      cache.set('key2', 'value2');
-      expect(cache.size).toBe(2);
-      cache.delete('key1');
-      expect(cache.size).toBe(1);
-    });
+    cache.set('huge', buf(50), 60_000);
+    expect(cache.get('huge')).toBeUndefined();
+    expect(cache.stats().size).toBe(2);
   });
 
-  describe('TTL and Expiration', () => {
-    it('should expire entries after TTL', async () => {
-      cache.set('key1', 'value1', 100); // 100ms TTL
+  it('expires entries once TTL elapses and updates limits on configure()', () => {
+    vi.useFakeTimers();
+    try {
+      const cache = new MemoryByteCache(5, 100);
+      cache.set('k1', buf(20), 1_000);
+      cache.set('k2', buf(20), 5_000);
 
-      expect(cache.get('key1')).toBe('value1');
+      vi.advanceTimersByTime(1_000);
+      expect(cache.get('k1')).toBeUndefined();
+      expect(cache.get('k2')).toBeDefined();
+      expect(cache.get('k2', 500)).toBeUndefined();
+      expect(cache.get('k2', 2_000)).toBeDefined();
 
-      // Wait for expiration
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      cache.set('k3', buf(20), 5_000);
+      cache.configure(1, 25);
+      expect(cache.stats().size).toBe(1);
+      expect(cache.get('k3')).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
-      expect(cache.get('key1')).toBeUndefined();
-    });
+describe('Filesystem cache and clearCache()', () => {
+  let dir: string;
 
-    it('should use default TTL when not specified', async () => {
-      cache.set('key1', 'value1');
-      expect(cache.get('key1')).toBe('value1');
-
-      // Should still exist after short time
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(cache.get('key1')).toBe('value1');
-    });
-
-    it('should evict expired entries', async () => {
-      cache.set('key1', 'value1', 100);
-      cache.set('key2', 'value2', 100);
-      cache.set('key3', 'value3', 5000); // Long TTL
-
-      await new Promise((resolve) => setTimeout(resolve, 150));
-
-      const evicted = cache.evictExpired();
-      expect(evicted).toBe(2);
-      expect(cache.size).toBe(1);
-      expect(cache.has('key3')).toBe(true);
-    });
+  beforeEach(async () => {
+    ConfigManager.reset();
+    await clearCache();
+    dir = await mkdtemp(join(tmpdir(), 'nflreadts-cache-'));
   });
 
-  describe('LRU Eviction', () => {
-    it('should evict oldest entry when at capacity', () => {
-      // Fill cache to capacity
-      for (let i = 0; i < 5; i++) {
-        cache.set(`key${i}`, `value${i}`);
-      }
-
-      expect(cache.size).toBe(5);
-
-      // Access some entries to update LRU order
-      cache.get('key2');
-      cache.get('key4');
-
-      // Add new entry, should evict least recently used
-      cache.set('key5', 'value5');
-
-      expect(cache.size).toBe(5);
-      // key0 or key1 should be evicted (whichever was accessed less recently)
-      const key0Exists = cache.has('key0');
-      const key1Exists = cache.has('key1');
-      expect(key0Exists || key1Exists).toBe(true);
-      expect(key0Exists && key1Exists).toBe(false);
-    });
-
-    it('should update access order on get', () => {
-      cache.set('key1', 'value1');
-      cache.set('key2', 'value2');
-      cache.set('key3', 'value3');
-      cache.set('key4', 'value4');
-      cache.set('key5', 'value5');
-
-      // Access key1 to make it recently used
-      cache.get('key1');
-
-      // Add new entry
-      cache.set('key6', 'value6');
-
-      // key1 should still exist (was accessed recently)
-      expect(cache.has('key1')).toBe(true);
-    });
+  afterEach(async () => {
+    await clearCache();
+    ConfigManager.reset();
+    await rm(dir, { recursive: true, force: true });
   });
 
-  describe('Metadata', () => {
-    it('should store etag and lastModified', () => {
-      cache.set('key1', 'value1', 1000, 'etag123', 'Mon, 01 Jan 2024 00:00:00 GMT');
+  it('persists entries to disk, reads after memory clear, and clears only cache files', async () => {
+    configure({ cache: { enabled: true, storage: 'filesystem', cacheDir: dir, ttl: 60_000 } });
 
-      const stats = cache.stats();
-      expect(stats.entries).toContain('key1');
-    });
+    const unrelated = join(dir, 'keep-me.txt');
+    await writeFile(unrelated, 'user file');
 
-    it('should provide cache statistics', () => {
-      cache.set('key1', 'value1');
-      cache.set('key2', 'value2');
+    const url = 'https://example.com/pbp/play_by_play_2025.parquet';
+    const payload = buf(32, 7);
+    await setCachedBytes(url, payload, 60_000);
 
-      const stats = cache.stats();
-      expect(stats.size).toBe(2);
-      expect(stats.maxSize).toBe(5);
-      expect(stats.entries).toEqual(['key1', 'key2']);
-    });
-  });
+    const files = await readdir(dir);
+    const cacheFiles = files.filter((f) => /^[0-9a-f]{32}\.parquet$/.test(f));
+    expect(cacheFiles).toHaveLength(1);
 
-  describe('Cache Key Generation', () => {
-    it('should generate key from URL only', () => {
-      const key = ResponseCache.generateKey('https://example.com/data');
-      expect(key).toBe('https://example.com/data');
-    });
+    // Backdate disk file by 40s, clear memory, promote from disk, and verify mtime age is preserved
+    const cacheFilePath = join(dir, cacheFiles[0]!);
+    const fortySecAgo = new Date(Date.now() - 40_000);
+    await utimes(cacheFilePath, fortySecAgo, fortySecAgo);
+    configure({ cache: { maxSize: 0 } });
+    expect(getMemoryCacheStats().size).toBe(0);
+    configure({ cache: { maxSize: 50 } });
 
-    it('should generate key from URL and options', () => {
-      const key = ResponseCache.generateKey('https://example.com/data', {
-        season: 2023,
-        team: 'KC',
-      });
+    const restored = await getDiskCachedBytes(url, 60_000);
+    expect(restored).toBeDefined();
+    expect(new Uint8Array(restored!)[0]).toBe(7);
+    expect(getMemoryCachedBytes(url, 30_000)).toBeUndefined();
+    expect(getMemoryCachedBytes(url, 60_000)).toBeDefined();
 
-      expect(key).toContain('https://example.com/data?');
-      expect(key).toContain('season=2023');
-      expect(key).toContain('team="KC"');
-    });
+    // Expire disk entry and verify miss + deletion
+    const oldDate = new Date(Date.now() - 120_000);
+    await utimes(cacheFilePath, oldDate, oldDate);
+    configure({ cache: { maxSize: 0 } });
+    configure({ cache: { maxSize: 50 } });
+    expect(await getDiskCachedBytes(url, 60_000)).toBeUndefined();
 
-    it('should generate consistent keys for same options', () => {
-      const key1 = ResponseCache.generateKey('https://example.com/data', {
-        a: 1,
-        b: 2,
-      });
-
-      const key2 = ResponseCache.generateKey('https://example.com/data', {
-        b: 2,
-        a: 1,
-      });
-
-      expect(key1).toBe(key2);
-    });
-
-    it('should handle empty options', () => {
-      const key = ResponseCache.generateKey('https://example.com/data', {});
-      expect(key).toBe('https://example.com/data');
-    });
-  });
-
-  describe('Complex Data Types', () => {
-    it('should cache objects', () => {
-      const data = { name: 'Test', value: 42, nested: { foo: 'bar' } };
-      cache.set('obj', data);
-
-      const retrieved = cache.get<typeof data>('obj');
-      expect(retrieved).toEqual(data);
-    });
-
-    it('should cache arrays', () => {
-      const data = [1, 2, 3, 4, 5];
-      cache.set('arr', data);
-
-      const retrieved = cache.get<typeof data>('arr');
-      expect(retrieved).toEqual(data);
-    });
-
-    it('should cache null and undefined', () => {
-      cache.set('null', null);
-      cache.set('undef', undefined);
-
-      expect(cache.get('null')).toBe(null);
-      expect(cache.get('undef')).toBe(undefined);
-    });
+    // Write another file, then clearCache() should keep unrelated files intact
+    await setCachedBytes('https://example.com/a.csv', buf(8, 3), 60_000);
+    await clearCache();
+    expect(await readdir(dir)).toEqual(['keep-me.txt']);
   });
 });

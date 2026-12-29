@@ -1,10 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'tsup';
+
+const { version } = JSON.parse(readFileSync('./package.json', 'utf8')) as { version: string };
 
 export default defineConfig({
   entry: ['src/index.ts'],
   format: ['esm', 'cjs'],
   dts: true,
-  splitting: true,  // Enable code splitting for better tree-shaking
+  splitting: true,
   sourcemap: true,
   clean: true,
   minify: false,
@@ -13,6 +16,9 @@ export default defineConfig({
   outDir: 'dist',
   platform: 'neutral',
   bundle: true,
-  skipNodeModulesBundle: false,
+  external: ['node:crypto', 'node:fs/promises', 'node:os', 'node:path'],
+  define: {
+    __NFLREADTS_VERSION__: JSON.stringify(version),
+  },
   tsconfig: './tsconfig.build.json',
 });

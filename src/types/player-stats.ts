@@ -1,13 +1,6 @@
-/**
- * Player stats data type definitions
- * @module types/playerstats
- */
+import type { PlayerId, Position, Season, TeamAbbr, Week } from './common.js';
+import type { LoadOptions } from './utils.js';
 
-import type { PlayerId, Position, Season, TeamAbbr, Week } from './common';
-
-/**
- * Summary level for aggregating player stats
- */
 export type SummaryLevel = 'week' | 'reg' | 'post' | 'reg+post';
 
 /**
@@ -19,7 +12,6 @@ export type SummaryLevel = 'week' | 'reg' | 'post' | 'reg+post';
  * in week-level files; season-level files (reg, post, reg+post) omit them.
  */
 export interface PlayerStatsRecord {
-  // ===== IDENTIFIERS =====
   /** Player's GSIS ID - use this to join to other sources */
   player_id: PlayerId;
   /** Abbreviated player name */
@@ -33,7 +25,6 @@ export interface PlayerStatsRecord {
   /** Player headshot image URL */
   headshot_url: string | null;
 
-  // ===== GAME INFO =====
   /** Season year */
   season: Season;
   /** Game week number (week-level files only) */
@@ -47,7 +38,6 @@ export interface PlayerStatsRecord {
   /** Opposing team abbreviation (week-level files only) */
   opponent_team: TeamAbbr | null;
 
-  // ===== PASSING STATS =====
   /** Pass completions */
   completions: number | null;
   /** Pass attempts */
@@ -80,8 +70,11 @@ export interface PlayerStatsRecord {
   passing_2pt_conversions: number | null;
   /** Passing Air Conversion Ratio */
   pacr: number | null;
+  passing_10?: number | null;
+  passing_16?: number | null;
+  passing_20?: number | null;
+  passing_40?: number | null;
 
-  // ===== RUSHING STATS =====
   /** Number of official rush attempts */
   carries: number | null;
   /** Rushing yards gained */
@@ -98,8 +91,11 @@ export interface PlayerStatsRecord {
   rushing_first_downs: number | null;
   /** Rushing two point conversions */
   rushing_2pt_conversions: number | null;
+  rushing_10?: number | null;
+  rushing_12?: number | null;
+  rushing_20?: number | null;
+  rushing_40?: number | null;
 
-  // ===== RECEIVING STATS =====
   /** Pass targets */
   targets: number | null;
   /** Receptions */
@@ -130,8 +126,11 @@ export interface PlayerStatsRecord {
   receiving_first_downs: number | null;
   /** Receiving two point conversions */
   receiving_2pt_conversions: number | null;
+  receiving_10?: number | null;
+  receiving_16?: number | null;
+  receiving_20?: number | null;
+  receiving_40?: number | null;
 
-  // ===== DEFENSIVE STATS =====
   /** Solo tackles */
   def_tackles_solo: number | null;
   /** Tackles with assists */
@@ -162,8 +161,12 @@ export interface PlayerStatsRecord {
   def_fumbles: number | null;
   /** Safeties */
   def_safeties: number | null;
+  def_punt_blocks?: number | null;
+  def_pat_blocks?: number | null;
+  def_fg_blocks?: number | null;
+  def_2pt_atts?: number | null;
+  def_2pt_made?: number | null;
 
-  // ===== FUMBLE / MISC STATS =====
   /** Miscellaneous yards */
   misc_yards: number | null;
   /** Own fumbles recovered */
@@ -180,8 +183,12 @@ export interface PlayerStatsRecord {
   penalties: number | null;
   /** Penalty yards */
   penalty_yards: number | null;
+  fumbles_forced_by_opp?: number | null;
+  fumbles_not_forced?: number | null;
+  fumbles_out_of_bounds?: number | null;
+  fumbles_total?: number | null;
+  fumbles_lost_total?: number | null;
 
-  // ===== RETURN STATS =====
   /** Punt returns */
   punt_returns: number | null;
   /** Punt return yards */
@@ -191,7 +198,6 @@ export interface PlayerStatsRecord {
   /** Kickoff return yards */
   kickoff_return_yards: number | null;
 
-  // ===== KICKING STATS =====
   /** Field goals made */
   fg_made: number | null;
   /** Field goal attempts */
@@ -260,39 +266,34 @@ export interface PlayerStatsRecord {
   gwfg_blocked: number | null;
   /** Game-winning field goal distance */
   gwfg_distance: number | null;
+  pt_att?: number | null;
+  pt_blocked?: number | null;
+  pt_long?: number | null;
+  pt_yards?: number | null;
+  pt_inside_20?: number | null;
+  pt_out_of_bounds?: number | null;
+  pt_downed?: number | null;
+  pt_touchback?: number | null;
+  pt_fair_caught?: number | null;
+  pt_returned?: number | null;
+  pt_return_yards?: number | null;
+  pt_return_tds?: number | null;
+  pt_net_yards?: number | null;
 
-  // ===== SPECIAL TEAMS =====
   /** Special teams touchdowns */
   special_teams_tds: number | null;
 
-  // ===== FANTASY STATS =====
   /** Standard fantasy points */
   fantasy_points: number | null;
   /** PPR (Point Per Reception) fantasy points */
   fantasy_points_ppr: number | null;
 
-  // ===== ADDITIONAL FIELDS =====
   /** Allow for additional fields as the dataset evolves */
   [key: string]: string | number | null | undefined;
 }
 
-/**
- * Array of player stats records
- */
 export type PlayerStatsData = PlayerStatsRecord[];
 
-/**
- * Options for loading player stats data
- */
-export interface LoadPlayerStatsOptions {
-  /** File format to load. Defaults to 'parquet'; pass 'csv' if you need it. */
-  format?: 'csv' | 'parquet';
-  /**
-   * Summary level - selects which pre-aggregated nflverse file is downloaded:
-   * - 'week': Week-by-week stats (default)
-   * - 'reg': Regular season totals
-   * - 'post': Postseason totals
-   * - 'reg+post': Combined regular + postseason totals
-   */
+export interface LoadPlayerStatsOptions extends LoadOptions<PlayerStatsRecord> {
   summaryLevel?: SummaryLevel;
 }

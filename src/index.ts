@@ -1,22 +1,11 @@
-/**
- * nflreadts - TypeScript port of nflreadpy/nflreadr
- * Access NFL data from the nflverse ecosystem
- *
- * @packageDocumentation
- */
-
-// Version
 export { version } from './version.js';
-
-// ============================================================================
-// DATA LOADING FUNCTIONS - Main API
-// ============================================================================
 
 export {
   loadCombine,
   loadContracts,
   loadDepthCharts,
   loadDraftPicks,
+  loadEspnQbr,
   loadFfOpportunity,
   loadFfPlayerids,
   loadFfRankings,
@@ -27,197 +16,47 @@ export {
   loadParticipation,
   loadPbp,
   loadPfrAdvstats,
-  loadPlayers,
   loadPlayerStats,
+  loadPlayers,
   loadRosters,
   loadRostersWeekly,
   loadSchedules,
   loadSnapCounts,
-  loadTeams,
   loadTeamStats,
+  loadTeams,
   loadTrades,
+  loadTransactions,
 } from './data/index.js';
 
-// ============================================================================
-// CONFIGURATION - User-facing configuration
-// ============================================================================
+export { clearCache } from './client/cache.js';
 
-export { configure, getConfig } from './config/index.js';
-
-export type { NflReadConfig, PartialNflReadConfig } from './config/index.js';
-
-// ============================================================================
-// DATA TYPES - Types users need for function parameters and return values
-// ============================================================================
-
-// Record types (function return values)
+export { configure, getConfig, loadConfigFromEnv } from './config/index.js';
 export type {
-  CombineRecord,
-  ContractRecord,
-  ContractSeasonDetail,
-  DepthChartRecord,
-  DraftPickRecord,
-  FfOpportunityRecord,
-  FfPlayeridsRecord,
-  FfRankingsRecord,
-  FtnChartingRecord,
-  InjuryRecord,
-  NextgenStatsRecord,
-  OfficialRecord,
-  ParticipationRecord,
-  PfrAdvstatsRecord,
-  PlayByPlayRecord,
-  PlayerRecord,
-  PlayerStatsRecord,
-  RosterRecord,
-  ScheduleRecord,
-  SnapCountRecord,
-  TeamRecord,
-  TeamStatsRecord,
-  TradeRecord,
-  WeeklyRosterRecord,
-} from './types/index.js';
+  CacheConfig,
+  CacheStorage,
+  DataSourceConfig,
+  HttpConfig,
+  LogConfig,
+  LogLevelName,
+  NflReadConfig,
+  PartialNflReadConfig,
+} from './config/index.js';
 
-// Options types (function parameters)
+export { getMetadata } from './utils/metadata.js';
+export type { NflverseMetadata } from './utils/metadata.js';
+
+export { cleanHomeaway, cleanPlayerNames, cleanTeamAbbrs } from './utils/cleaning.js';
 export type {
-  FfOpportunityModelVersion,
-  FfOpportunityStatType,
-  FfRankingsType,
-  LoadCombineOptions,
-  LoadContractsOptions,
-  LoadDepthChartsOptions,
-  LoadDraftPicksOptions,
-  LoadFfOpportunityOptions,
-  LoadFtnChartingOptions,
-  LoadInjuriesOptions,
-  LoadNextgenStatsOptions,
-  LoadOfficialsOptions,
-  LoadOptions,
-  LoadParticipationOptions,
-  LoadPbpOptions,
-  LoadPfrAdvstatsOptions,
-  LoadPlayersOptions,
-  LoadPlayerStatsOptions,
-  LoadRostersOptions,
-  LoadRostersWeeklyOptions,
-  LoadSchedulesOptions,
-  LoadSnapCountsOptions,
-  LoadTeamsOptions,
-  LoadTeamStatsOptions,
-  LoadTradesOptions,
-  SummaryLevel,
-} from './types/index.js';
+  CleanHomeawayOptions,
+  CleanPlayerNamesOptions,
+  CleanTeamAbbrsOptions,
+} from './utils/cleaning.js';
 
-// Stat-type unions for the advanced loaders
-export type { NgsStatType, PfrStatType, PfrSummaryLevel } from './utils/url.js';
+export { nflverseGameId } from './utils/game-id.js';
 
-// Common types used in data
-export type {
-  Conference,
-  Division,
-  GameId,
-  GameType,
-  PlayerId,
-  Position,
-  Season,
-  SeasonType,
-  TeamAbbr,
-  Week,
-} from './types/index.js';
+export { playerNameMapping, teamAbbrMapping, teamAbbrMappingNorelocate } from './utils/datasets.js';
 
-// ============================================================================
-// ERROR TYPES - For error handling
-// ============================================================================
-
-export type {
-  DataNotFoundError,
-  ErrorCode,
-  InvalidDataError,
-  NetworkError,
-  NflReadError,
-  RateLimitError,
-  RequestAbortedError,
-  TimeoutError,
-  ValidationError,
-} from './types/index.js';
-
-// ============================================================================
-// RESULT TYPE - Functional error handling
-// ============================================================================
-
-export type { Result } from './types/index.js';
-export { Err, Ok, isErr, isOk, mapError, mapResult, unwrap, unwrapOr } from './types/index.js';
-
-// ============================================================================
-// VALIDATION - Input validation and type coercion
-// ============================================================================
-
-// Validation result types
-export type {
-  ArrayValidationOptions,
-  SeasonValidationOptions,
-  TeamValidationOptions,
-  ValidationResult,
-  WeekValidationOptions,
-} from './validation/index.js';
-
-// Core validation functions (boolean checks)
-export {
-  isValidSeason,
-  isValidSeasonType,
-  isValidTeam,
-  isValidTeamOrHistorical,
-  isValidWeek,
-} from './validation/index.js';
-
-// Assert functions (throw on invalid)
-export {
-  assertValidSeason,
-  assertValidSeasonType,
-  assertValidTeam,
-  assertValidWeek,
-} from './validation/index.js';
-
-// Validation with coercion
-export {
-  validateSeason,
-  validateSeasons,
-  validateSeasonTypeInput,
-  validateTeam,
-  validateTeams,
-  validateWeek,
-} from './validation/index.js';
-
-// Runtime type guards
-export {
-  isAnyTeamAbbrType,
-  isNonEmptyString,
-  isNonNegativeInteger,
-  isPositiveInteger,
-  isSeasonType,
-  isSeasonTypeType,
-  isTeamAbbrType,
-  isWeekType,
-} from './validation/index.js';
-
-// Type coercion utilities
-export {
-  coerceToArray,
-  coerceToInteger,
-  coerceToNumber,
-  coerceToString,
-  coerceToUppercase,
-} from './validation/index.js';
-
-// Sanitization utilities
-export { sanitizeArray, sanitizeNumber, sanitizeString } from './validation/index.js';
-
-// Normalization utilities
-export { normalizeTeamAbbr } from './validation/index.js';
-
-// ============================================================================
-// DATETIME - Season and week utilities
-// ============================================================================
+export { getCurrentWeek } from './data/current-week.js';
 
 export {
   addDays,
@@ -228,7 +67,8 @@ export {
   generateSeasonRange,
   generateWeekRange,
   getCurrentSeason,
-  getCurrentWeek,
+  getCurrentSeason as mostRecentSeason,
+  getCurrentWeekByDate,
   getSeasonEndDate,
   getSeasonFlipDate,
   getSeasonFromDate,
@@ -240,9 +80,134 @@ export {
   isPastDate,
   parseDate,
 } from './utils/datetime.js';
+export type { CurrentSeasonOptions, CurrentWeekOptions } from './utils/datetime.js';
 
-/**
- * Alias for {@link getCurrentSeason}, matching nflreadr's most_recent_season().
- * The season flips to the new year on the Wednesday after Labor Day.
- */
-export { getCurrentSeason as mostRecentSeason } from './utils/datetime.js';
+export {
+  DataNotFoundError,
+  Err,
+  ErrorCode,
+  InvalidDataError,
+  NetworkError,
+  NflReadError,
+  Ok,
+  RequestAbortedError,
+  TimeoutError,
+  ValidationError,
+  isErr,
+  isOk,
+  mapError,
+  mapResult,
+  unwrap,
+  unwrapOr,
+} from './types/index.js';
+export type { Result } from './types/index.js';
+
+export {
+  assertValidSeason,
+  assertValidSeasonType,
+  assertValidTeam,
+  assertValidWeek,
+  isValidSeason,
+  isValidSeasonType,
+  isValidTeam,
+  isValidTeamOrHistorical,
+  isValidWeek,
+  normalizeTeamAbbr,
+  validateSeason,
+  validateSeasons,
+  validateTeam,
+  validateTeams,
+  validateWeek,
+} from './validation/index.js';
+export type {
+  ArrayValidationOptions,
+  SeasonValidationOptions,
+  TeamValidationOptions,
+  ValidationResult,
+  WeekValidationOptions,
+} from './validation/index.js';
+
+export type {
+  AnyTeamAbbr,
+  CombineRecord,
+  Conference,
+  ContractHistoryDetail,
+  ContractRecord,
+  ContractSeasonDetail,
+  DataFileFormat,
+  DateString,
+  DepthChartDatedRecord,
+  DepthChartRecord,
+  DepthChartWeeklyRecord,
+  Division,
+  Down,
+  DraftPickRecord,
+  EspnQbrRecord,
+  EspnQbrSeasonRecord,
+  EspnQbrWeekRecord,
+  FfOpportunityModelVersion,
+  FfOpportunityRecord,
+  FfOpportunityStatType,
+  FfPlayeridsRecord,
+  FfRankingsRecord,
+  FfRankingsType,
+  FtnChartingRecord,
+  GameId,
+  GameType,
+  InjuryRecord,
+  LoadCombineOptions,
+  LoadContractsOptions,
+  LoadDepthChartsOptions,
+  LoadDraftPicksOptions,
+  LoadEspnQbrOptions,
+  LoadFfOpportunityOptions,
+  LoadFtnChartingOptions,
+  LoadInjuriesOptions,
+  LoadNextgenStatsOptions,
+  LoadOfficialsOptions,
+  LoadOptions,
+  LoadParticipationOptions,
+  LoadPbpOptions,
+  LoadPfrAdvstatsOptions,
+  LoadPlayerStatsOptions,
+  LoadPlayersOptions,
+  LoadRostersOptions,
+  LoadRostersWeeklyOptions,
+  LoadSchedulesOptions,
+  LoadSnapCountsOptions,
+  LoadTeamStatsOptions,
+  LoadTeamsOptions,
+  LoadTradesOptions,
+  LoadTransactionsOptions,
+  LocationType,
+  NextgenStatsRecord,
+  OfficialRecord,
+  ParticipationRecord,
+  PfrAdvstatsRecord,
+  PlayByPlayRecord,
+  PlayerId,
+  PlayerRecord,
+  PlayerStatsRecord,
+  Position,
+  QbrSeasonType,
+  RoofType,
+  RosterRecord,
+  RosterStatus,
+  ScheduleGameType,
+  ScheduleRecord,
+  Season,
+  SeasonType,
+  SnapCountRecord,
+  SummaryLevel,
+  SurfaceType,
+  TeamAbbr,
+  TeamRecord,
+  TeamStatsRecord,
+  TradeRecord,
+  TransactionRecord,
+  Week,
+  Weekday,
+  WeeklyRosterRecord,
+} from './types/index.js';
+
+export type { EspnQbrSummaryType, NgsStatType, PfrStatType, PfrSummaryLevel } from './utils/url.js';

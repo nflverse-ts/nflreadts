@@ -6,13 +6,11 @@ module.exports = {
     sourceType: 'module',
     project: './tsconfig.eslint.json',
   },
-  plugins: ['@typescript-eslint', 'import'],
+  plugins: ['@typescript-eslint'],
   extends: [
     'eslint:recommended',
     'plugin:@typescript-eslint/recommended',
     'plugin:@typescript-eslint/recommended-requiring-type-checking',
-    'plugin:import/recommended',
-    'plugin:import/typescript',
     'prettier',
   ],
   env: {
@@ -20,7 +18,6 @@ module.exports = {
     es2022: true,
   },
   rules: {
-    // TypeScript-specific rules
     '@typescript-eslint/explicit-function-return-type': 'off',
     '@typescript-eslint/explicit-module-boundary-types': 'off',
     '@typescript-eslint/no-unused-vars': [
@@ -43,24 +40,10 @@ module.exports = {
       },
     ],
     '@typescript-eslint/consistent-type-exports': 'error',
-
-    // Import rules
-    'import/order': 'off', // Disabled - import order is not enforced
-    'import/no-duplicates': 'error',
-    'import/no-unresolved': 'off', // TypeScript handles this
-
-    // General rules
     'no-console': ['warn', { allow: ['warn', 'error'] }],
     'prefer-const': 'error',
     'no-var': 'error',
     eqeqeq: ['error', 'always', { null: 'ignore' }],
-  },
-  settings: {
-    'import/resolver': {
-      node: {
-        extensions: ['.js', '.ts'],
-      },
-    },
   },
   ignorePatterns: ['dist', 'node_modules', 'coverage', '*.cjs', '*.mjs'],
 };

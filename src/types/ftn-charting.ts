@@ -8,7 +8,8 @@
  * - Required attribution: "FTN Data via nflverse"
  */
 
-import type { GameId, Season, Timestamp, Week } from './common';
+import type { GameId, Season, Week } from './common.js';
+import type { LoadOptions } from './utils.js';
 
 /**
  * FTN charting record
@@ -21,7 +22,6 @@ import type { GameId, Season, Timestamp, Week } from './common';
  * - Required attribution: "FTN Data via nflverse"
  */
 export interface FtnChartingRecord {
-  // ===== IDENTIFIERS =====
   /** FTN game identifier */
   ftn_game_id: number;
   /** nflverse game identifier (format: season_week_away_home) - join key to PBP */
@@ -35,7 +35,6 @@ export interface FtnChartingRecord {
   /** nflverse play identifier within the game - join key to PBP */
   nflverse_play_id: number;
 
-  // ===== PRE-SNAP =====
   /** Hash mark the play started from (L/M/R; 0 when not charted) */
   starting_hash: string | number | null;
   /** QB alignment at snap (e.g., S = shotgun, U = under center; 0 when not charted) */
@@ -49,7 +48,6 @@ export interface FtnChartingRecord {
   /** Whether the offense used pre-snap motion */
   is_motion: boolean | null;
 
-  // ===== PLAY DESIGN =====
   /** Whether the play used play action */
   is_play_action: boolean | null;
   /** Whether the pass was a screen */
@@ -61,7 +59,6 @@ export interface FtnChartingRecord {
   /** Whether the play was a QB sneak */
   is_qb_sneak: boolean | null;
 
-  // ===== QB / PASS CHARTING =====
   /** Whether the QB left the pocket */
   is_qb_out_of_pocket: boolean | null;
   /** Whether the throw was interception-worthy */
@@ -79,7 +76,6 @@ export interface FtnChartingRecord {
   /** Whether the pass was dropped */
   is_drop: boolean | null;
 
-  // ===== PASS RUSH =====
   /** Number of blitzers */
   n_blitzers: number | null;
   /** Number of pass rushers */
@@ -87,24 +83,13 @@ export interface FtnChartingRecord {
   /** Whether a sack was charged to the QB */
   is_qb_fault_sack: boolean | null;
 
-  // ===== METADATA =====
-  /** Timestamp when FTN delivered the data (ISO 8601) */
-  date_pulled: Timestamp | null;
+  /** Timestamp when FTN delivered the data */
+  date_pulled: Date | string | null;
 
-  // ===== ADDITIONAL FIELDS =====
   /** Allow for additional fields as the dataset evolves */
-  [key: string]: string | number | boolean | null | undefined;
+  [key: string]: string | number | boolean | Date | null | undefined;
 }
 
-/**
- * Array of FTN charting records
- */
 export type FtnChartingData = FtnChartingRecord[];
 
-/**
- * Options for loading FTN charting data
- */
-export interface LoadFtnChartingOptions {
-  /** File format to load. Defaults to 'parquet'; pass 'csv' if you need it. */
-  format?: 'csv' | 'parquet';
-}
+export type LoadFtnChartingOptions = LoadOptions<FtnChartingRecord>;

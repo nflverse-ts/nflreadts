@@ -1,8 +1,3 @@
-/**
- * Draft pick data types
- * @module types/draft-picks
- */
-
 import type { Season, TeamAbbr } from './common.js';
 import type { LoadOptions } from './utils.js';
 
@@ -113,7 +108,7 @@ export interface DraftPickRecord {
   /**
    * Career Approximate Value (PFR)
    */
-  car_av: number | null;
+  car_av: boolean | number | null;
 
   /**
    * Approximate Value accrued with the drafting team (PFR)
@@ -201,14 +196,4 @@ export interface DraftPickRecord {
   [key: string]: string | number | boolean | null | undefined;
 }
 
-/**
- * Options for loading draft pick data
- */
-export interface LoadDraftPicksOptions extends LoadOptions {
-  /**
-   * File format to use
-   * Defaults to 'parquet'; pass 'csv' if you need it.
-   * @default 'parquet'
-   */
-  format?: 'csv' | 'parquet';
-}
+export type LoadDraftPicksOptions = LoadOptions<DraftPickRecord>;

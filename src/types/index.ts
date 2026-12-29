@@ -1,75 +1,64 @@
-/**
- * Type definitions for nflreadts
- * @module types
- */
-
-// ============================================================================
-// RECORD TYPES - What data loading functions return
-// ============================================================================
-
-export type { CombineRecord } from './combine.js';
-export type { ContractRecord, ContractSeasonDetail } from './contracts.js';
-export type { DepthChartRecord } from './depth-chart.js';
-export type { DraftPickRecord } from './draft-picks.js';
-export type { FfOpportunityRecord } from './ff-opportunity.js';
-export type { FfPlayeridsRecord } from './ff-playerids.js';
-export type { FfRankingsRecord } from './ff-rankings.js';
-export type { FtnChartingRecord } from './ftn-charting.js';
-export type { InjuryRecord } from './injuries.js';
-export type { NextgenStatsRecord } from './nextgen-stats.js';
-export type { OfficialRecord } from './officials.js';
-export type { ParticipationRecord } from './participation.js';
-export type { PlayByPlayRecord } from './pbp.js';
-export type { PfrAdvstatsRecord } from './pfr-advstats.js';
-export type { PlayerStatsRecord } from './player-stats.js';
-export type { PlayerRecord } from './player.js';
-export type { RosterRecord } from './roster.js';
-export type { WeeklyRosterRecord } from './rosters-weekly.js';
-export type { ScheduleRecord } from './schedule.js';
-export type { SnapCountRecord } from './snap-counts.js';
-export type { TeamStatsRecord } from './team-stats.js';
-export type { TeamRecord } from './team.js';
-export type { TradeRecord } from './trades.js';
-
-// ============================================================================
-// OPTIONS TYPES - Parameters for data loading functions
-// ============================================================================
-
-export type { LoadCombineOptions } from './combine.js';
-export type { LoadContractsOptions } from './contracts.js';
-export type { LoadDepthChartsOptions } from './depth-chart.js';
-export type { LoadDraftPicksOptions } from './draft-picks.js';
+export type { CombineRecord, LoadCombineOptions } from './combine.js';
+export type {
+  ContractHistoryDetail,
+  ContractRecord,
+  ContractSeasonDetail,
+  LoadContractsOptions,
+} from './contracts.js';
+export type {
+  DepthChartDatedRecord,
+  DepthChartRecord,
+  DepthChartWeeklyRecord,
+  LoadDepthChartsOptions,
+} from './depth-chart.js';
+export type { DraftPickRecord, LoadDraftPicksOptions } from './draft-picks.js';
+export type {
+  EspnQbrRecord,
+  EspnQbrSeasonRecord,
+  EspnQbrWeekRecord,
+  LoadEspnQbrOptions,
+  QbrSeasonType,
+} from './espn-qbr.js';
 export type {
   FfOpportunityModelVersion,
+  FfOpportunityRecord,
   FfOpportunityStatType,
   LoadFfOpportunityOptions,
 } from './ff-opportunity.js';
-export type { FfRankingsType } from './ff-rankings.js';
-export type { LoadFtnChartingOptions } from './ftn-charting.js';
-export type { LoadInjuriesOptions } from './injuries.js';
-export type { LoadNextgenStatsOptions } from './nextgen-stats.js';
-export type { LoadOfficialsOptions } from './officials.js';
-export type { LoadParticipationOptions } from './participation.js';
-export type { LoadPbpOptions } from './pbp.js';
-export type { LoadPfrAdvstatsOptions } from './pfr-advstats.js';
-export type { LoadPlayerStatsOptions, SummaryLevel } from './player-stats.js';
-export type { LoadPlayersOptions } from './player.js';
-export type { LoadRostersOptions } from './roster.js';
-export type { LoadRostersWeeklyOptions } from './rosters-weekly.js';
-export type { LoadSchedulesOptions } from './schedule.js';
-export type { LoadSnapCountsOptions } from './snap-counts.js';
-export type { LoadTeamStatsOptions } from './team-stats.js';
-export type { LoadTeamsOptions } from './team.js';
-export type { LoadTradesOptions } from './trades.js';
-export type { LoadOptions } from './utils.js';
-
-// ============================================================================
-// COMMON TYPES - Used in record types and parameters
-// ============================================================================
+export type { FfPlayeridsRecord } from './ff-playerids.js';
+export type { FfRankingsRecord, FfRankingsType } from './ff-rankings.js';
+export type { FtnChartingRecord, LoadFtnChartingOptions } from './ftn-charting.js';
+export type { InjuryRecord, LoadInjuriesOptions } from './injuries.js';
+export type { LoadNextgenStatsOptions, NextgenStatsRecord } from './nextgen-stats.js';
+export type { LoadOfficialsOptions, OfficialRecord } from './officials.js';
+export type { LoadParticipationOptions, ParticipationRecord } from './participation.js';
+export type { LoadPbpOptions, PlayByPlayRecord } from './pbp.js';
+export type { LoadPfrAdvstatsOptions, PfrAdvstatsRecord } from './pfr-advstats.js';
+export type { LoadPlayerStatsOptions, PlayerStatsRecord, SummaryLevel } from './player-stats.js';
+export type { LoadPlayersOptions, PlayerRecord } from './player.js';
+export type { LoadRostersOptions, RosterRecord, RosterStatus } from './roster.js';
+export type { LoadRostersWeeklyOptions, WeeklyRosterRecord } from './rosters-weekly.js';
+export type {
+  LoadSchedulesOptions,
+  LocationType,
+  RoofType,
+  ScheduleGameType,
+  ScheduleRecord,
+  SurfaceType,
+  Weekday,
+} from './schedule.js';
+export type { LoadSnapCountsOptions, SnapCountRecord } from './snap-counts.js';
+export type { LoadTeamStatsOptions, TeamStatsRecord } from './team-stats.js';
+export type { AnyTeamAbbr, LoadTeamsOptions, TeamRecord } from './team.js';
+export type { LoadTradesOptions, TradeRecord } from './trades.js';
+export type { LoadTransactionsOptions, TransactionRecord } from './transactions.js';
+export type { DataFileFormat, LoadOptions } from './utils.js';
 
 export type {
   Conference,
+  DateString,
   Division,
+  Down,
   GameId,
   GameType,
   PlayerId,
@@ -80,25 +69,23 @@ export type {
   Week,
 } from './common.js';
 
-// ============================================================================
-// ERROR TYPES - For error handling
-// ============================================================================
-
 export {
   DataNotFoundError,
+  Err,
   ErrorCode,
   InvalidDataError,
   NetworkError,
   NflReadError,
-  RateLimitError,
+  Ok,
   RequestAbortedError,
   TimeoutError,
   ValidationError,
+  isErr,
+  isOk,
+  mapError,
+  mapResult,
+  toNflReadError,
+  unwrap,
+  unwrapOr,
 } from './error.js';
-
-// ============================================================================
-// RESULT TYPE - Functional error handling
-// ============================================================================
-
 export type { Result } from './error.js';
-export { Err, Ok, isErr, isOk, mapError, mapResult, unwrap, unwrapOr } from './error.js';

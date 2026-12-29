@@ -1,8 +1,3 @@
-/**
- * Trade data types
- * @module types/trades
- */
-
 import type { Season, TeamAbbr } from './common.js';
 import type { LoadOptions } from './utils.js';
 
@@ -30,7 +25,7 @@ export interface TradeRecord {
    * Date of the trade (ISO format: YYYY-MM-DD)
    * @example "2002-03-04"
    */
-  trade_date: string;
+  trade_date: Date | string;
 
   /**
    * Abbreviation of the team giving up this asset
@@ -75,17 +70,7 @@ export interface TradeRecord {
   /**
    * Additional columns published by nflverse but not explicitly typed
    */
-  [key: string]: string | number | boolean | null | undefined;
+  [key: string]: string | number | boolean | Date | null | undefined;
 }
 
-/**
- * Options for loading trade data
- */
-export interface LoadTradesOptions extends LoadOptions {
-  /**
-   * File format to use
-   * Defaults to 'parquet'; pass 'csv' if you need it.
-   * @default 'parquet'
-   */
-  format?: 'csv' | 'parquet';
-}
+export type LoadTradesOptions = LoadOptions<TradeRecord>;

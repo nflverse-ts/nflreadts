@@ -1,8 +1,3 @@
-/**
- * Team data loading types
- * @module types/team
- */
-
 import type { Conference, Division, TeamAbbr } from './common.js';
 import type { LoadOptions } from './utils.js';
 
@@ -36,7 +31,7 @@ export interface TeamRecord {
   /**
    * Numeric team identifier
    */
-  team_id: number;
+  team_id: string | number;
 
   /**
    * Team nickname
@@ -109,22 +104,6 @@ export interface TeamRecord {
   team_logo_squared: string;
 }
 
-/**
- * Options for loading team data
- */
-export interface LoadTeamsOptions extends LoadOptions {
-  /**
-   * File format to use
-   * Defaults to 'parquet'; pass 'csv' if you need it.
-   * @default 'parquet'
-   */
-  format?: 'csv' | 'parquet';
-
-  /**
-   * Filter for current/active teams only
-   * When true, returns only current NFL teams with standard abbreviations
-   * When false, includes historical teams and non-standard abbreviations
-   * @default true
-   */
+export interface LoadTeamsOptions extends LoadOptions<TeamRecord> {
   current?: boolean;
 }

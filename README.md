@@ -1,272 +1,115 @@
-# nflreadts
+# @nflverse/nflreadts
 
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-blue.svg)](https://www.typescriptlang.org/)
-[![CI](https://github.com/nflverse-ts/nflreadts/workflows/CI/badge.svg)](https://github.com/nflverse-ts/nflreadts/actions)
-[![codecov](https://codecov.io/gh/nflverse-ts/nflreadts/branch/main/graph/badge.svg)](https://codecov.io/gh/nflverse-ts/nflreadts)
-[![npm version](https://img.shields.io/npm/v/@nflverse/nflreadts.svg)](https://www.npmjs.com/package/@nflverse/nflreadts)
+TypeScript port of [`nflreadpy`](https://github.com/nflverse/nflreadpy) (v0.2.1) and [`nflreadr`](https://github.com/nflverse/nflreadr) for loading NFL data from the nflverse repositories.
 
-The TypeScript port of the [nflreadpy](https://github.com/nflverse/nflreadpy)/[nflreadr](https://github.com/nflverse/nflreadr) packages from the [nflverse](https://github.com/nflverse) team.
-
-## Overview
-
-nflreadts brings the power of nflverse data tools to the TypeScript/JavaScript ecosystem, enabling developers to easily access and work with NFL data in Node.js and browser environments.
-
-## ⚠️ Status: Alpha / Work in Progress
-
-**This package is currently in active development and not yet ready for production use.**
-
-- Version 0.x.x indicates pre-release status
-- APIs may change without notice
-- Features are being implemented incrementally (see [ROADMAP](docs/ROADMAP.md))
-- Early adopters and contributors are welcome!
-
-Current Phase: **Full loader parity with nflreadpy** (24 loaders, live-verified twice weekly by a scheduled canary)
-
-## Features
-
-### ✅ Data loading functions
-
-**Core:**
-
-- `loadPbp()` - play-by-play (1999+)
-- `loadPlayerStats()` / `loadTeamStats()` - player/team stats with summary levels (week, reg, post, reg+post)
-- `loadSchedules()` - games and results (1999+)
-- `loadTeams()` - team metadata, colors, logos
-- `loadPlayers()` - all-time player database
-- `loadRosters()` (1920+) / `loadRostersWeekly()` (2002+)
-- `loadDepthCharts()` (2001+)
-- `loadParticipation()` - play participation (2016+; FTN Data via nflverse for 2023+, CC-BY-SA 4.0)
-
-**Advanced stats:**
-
-- `loadNextgenStats()` - NGS passing/receiving/rushing (2016+)
-- `loadPfrAdvstats()` - PFR advanced stats, week/season levels (2018+)
-- `loadSnapCounts()` (2012+)
-- `loadFtnCharting()` - FTN charting (2022+)
-- `loadInjuries()` - injury reports (2009+)
-
-**League business:**
-
-- `loadDraftPicks()` (1980+), `loadCombine()` (2000+)
-- `loadContracts()` - OTC historical contracts
-- `loadOfficials()` (2015+), `loadTrades()` (2002+)
-
-**Fantasy (companion sources):**
-
-- `loadFfPlayerids()` - DynastyProcess ID crosswalk
-- `loadFfRankings()` - FantasyPros rankings (draft/week/all)
-- `loadFfOpportunity()` - ffverse expected fantasy points (2006+)
-
-**Package features:**
-
-- **Multiple Formats**: Parquet by default (matching nflreadpy), CSV on request via `{ format: 'csv' }`
-- **Full TypeScript Support**: typed records derived from the live data schemas
-- **Promise-based API**: modern async/await workflows with Result-typed error handling
-- **Smart Caching**: built-in HTTP caching for improved performance
-- **Rate Limiting**: automatic rate limiting to respect data source limits
-- **Browser and Node.js**: universal compatibility
-- **Live canary CI**: every loader runs against real nflverse assets twice a week
-
-## Installation
-
-> **Note:** Package is available on npm but in alpha stage
+## Install
 
 ```bash
 npm install @nflverse/nflreadts
 ```
 
-## Usage
+Requires Node.js 20+ or a modern browser with `fetch` and `DecompressionStream`.
 
-### Basic Usage
-
-All data loading functions return a `Result<T, Error>` type for safe, functional error handling:
+## Quick start
 
 ```typescript
 import {
+  cleanPlayerNames,
+  cleanTeamAbbrs,
+  getCurrentWeek,
+  getMetadata,
   loadPbp,
-  loadPlayerStats,
-  loadParticipation,
-  loadRosters,
-  loadPlayers,
-  loadDepthCharts,
-  loadSchedules,
-  loadTeams,
+  loadTransactions,
+  nflverseGameId,
 } from '@nflverse/nflreadts';
 
-// Load play-by-play data for 2023 season
-const pbpResult = await loadPbp(2023);
-if (pbpResult.ok) {
-  console.log(`Loaded ${pbpResult.value.length} plays`);
-} else {
-  console.error('Failed to load PBP data:', pbpResult.error);
+// Column projection reads only the requested Parquet columns
+const pbp = await loadPbp(2025, {
+  columns: ['play_id', 'game_id', 'posteam', 'epa', 'play_type'],
+});
+
+if (pbp.ok) {
+  console.log(pbp.value.length, getMetadata(pbp.value));
 }
 
-// Load schedules
-const schedResult = await loadSchedules(2023);
-if (schedResult.ok) {
-  console.log(`Loaded ${schedResult.value.length} games`);
-}
-
-// Load teams
-const teamsResult = await loadTeams();
-if (teamsResult.ok) {
-  console.log(`Loaded ${teamsResult.value.length} teams`);
-}
-
-// Load season rosters (1920+)
-const rostersResult = await loadRosters(2023);
-if (rostersResult.ok) {
-  console.log(`Loaded ${rostersResult.value.length} roster entries`);
-}
-
-// Load all-time player database
-const playersResult = await loadPlayers();
-if (playersResult.ok) {
-  console.log(`Loaded ${playersResult.value.length} players`);
-}
-
-// Load weekly depth charts (2001+)
-const depthResult = await loadDepthCharts(2023);
-if (depthResult.ok) {
-  console.log(`Loaded ${depthResult.value.length} depth chart entries`);
-}
+const tx = await loadTransactions(2025);
+const week = await getCurrentWeek();
+const gameId = nflverseGameId(2025, 1, 'KC', 'Bills'); // "2025_01_KC_BUF"
+const team = cleanTeamAbbrs('AZ'); // "ARI"
+const player = cleanPlayerNames('Marvin Harrison Jr'); // "Marvin Harrison"
 ```
 
-### Advanced Error Handling
+## Loaders
+
+Every loader returns `Promise<Result<T[], NflReadError>>`, defaults to Parquet where published, and accepts `{ format, columns, cache, cacheTtl, forceRefresh, signal }`.
+
+| Loader | Default seasons | Available | Notes |
+| --- | --- | --- | --- |
+| `loadPbp(seasons?, opts?)` | current | 1999–current | Play-by-play |
+| `loadPlayerStats(seasons?, opts?)` | current | 1999–current | `summaryLevel`: `'week' \| 'reg' \| 'post' \| 'reg+post'` |
+| `loadTeamStats(seasons?, opts?)` | current | 1999–current | `summaryLevel`: `'week' \| 'reg' \| 'post' \| 'reg+post'` |
+| `loadSchedules(seasons?, opts?)` | all | all | Cleans `roof` (preserves `'retractable'`) |
+| `loadTeams(opts?)` | snapshot | all | `current: true` (default) returns 32 franchises |
+| `loadPlayers(opts?)` | snapshot | all | nflverse players v2 |
+| `loadRosters(seasons?, opts?)` | roster year | 1920–roster year | Flips March 15 |
+| `loadRostersWeekly(seasons?, opts?)` | roster year | 2002–roster year | Flips March 15 |
+| `loadDepthCharts(seasons?, opts?)` | roster year | 2001–roster year | Flips March 15; weekly (2001–2024), dated ESPN (2025+) |
+| `loadParticipation(seasons?, opts?)` | latest available | 2016–latest | `includePbp: true` inner-joins PBP on `(nflverse_game_id, play_id)` |
+| `loadInjuries(seasons?, opts?)` | current | 2009–roster year | Allows upcoming season in preseason |
+| `loadSnapCounts(seasons?, opts?)` | current | 2012–current | PFR snap counts |
+| `loadFtnCharting(seasons?, opts?)` | current | 2022–current | FTN charting (CC-BY-SA 4.0) |
+| `loadTransactions(seasons?, opts?)` | roster year | 1990–roster year | Player transactions (flips March 15) |
+| `loadEspnQbr(seasons?, opts?)` | current | 2006–current | `summaryType`: `'season'` (default) or `'week'` |
+| `loadDraftPicks(seasons?, opts?)` | all | 1980–present | Single file, pre-filtered by season |
+| `loadCombine(seasons?, opts?)` | all | 2000–present | Single file, pre-filtered by season |
+| `loadContracts(opts?)` | snapshot | all | OverTheCap contracts (`season_history`, `contract_history`); CSV uses `.csv.gz` |
+| `loadOfficials(seasons?, opts?)` | all | 2001–current | Official game reports (`official_id`, `game_id`) |
+| `loadTrades(seasons?, opts?)` | all | 2002–present | Single file, pre-filtered by season |
+| `loadNextgenStats(seasons?, opts?)` | all | 2016–current | `statType`: `'passing' \| 'receiving' \| 'rushing'` |
+| `loadPfrAdvstats(seasons?, opts?)` | current | 2018–current | `statType`: `'pass' \| 'rush' \| 'rec' \| 'def'`, `summaryLevel`: `'week' \| 'season'` |
+| `loadFfPlayerids(opts?)` | snapshot | all | DynastyProcess player IDs (CSV) |
+| `loadFfRankings(type?, opts?)` | snapshot | all | `'draft' \| 'week' \| 'all'` |
+| `loadFfOpportunity(seasons?, opts?)` | current | 2006–current | `statType`, `modelVersion`; defaults to Parquet |
+
+## Utilities
+
+- **Season and week:** `getCurrentSeason({ roster? })`, `mostRecentSeason`, `getCurrentWeek({ useDate? })`, `getCurrentWeekByDate`, `getSeasonFromDate`, `getSeasonFlipDate`.
+- **Cleaning and IDs:** `cleanTeamAbbrs`, `cleanPlayerNames`, `cleanHomeaway`, `nflverseGameId`, `teamAbbrMapping`, `teamAbbrMappingNorelocate`, `playerNameMapping`.
+- **Metadata and cache:** `getMetadata(rows)`, `clearCache()`.
+- **Errors and Results:** runtime classes `NflReadError`, `DataNotFoundError`, `NetworkError`, `TimeoutError`, `RequestAbortedError`, `InvalidDataError`, `ValidationError`, `ErrorCode`, and `Ok` / `Err` / `unwrap` / `unwrapOr`.
+
+## Configuration and caching
 
 ```typescript
-import { loadRosters, unwrap, unwrapOr, isOk } from '@nflverse/nflreadts';
+import { clearCache, configure } from '@nflverse/nflreadts';
 
-// Using unwrap (throws if error)
-const rosters = unwrap(await loadRosters(2023));
+configure({
+  http: { timeout: 30_000, retries: 2, concurrency: 6 },
+  cache: {
+    enabled: true,
+    ttl: 86_400_000, // 24 hours
+    maxBytes: 128 * 1024 * 1024,
+    storage: 'filesystem', // or 'memory' (default)
+    cacheDir: '~/.cache/nflreadts',
+  },
+});
 
-// Using unwrapOr (provides default value)
-const rosters = unwrapOr(await loadRosters(2023), []);
-
-// Using type guards
-const result = await loadRosters(2023);
-if (isOk(result)) {
-  // TypeScript knows result.value is available
-  console.log(result.value.length);
-}
+await clearCache();
 ```
 
-### Multiple Seasons and Formats
+In Node.js, `NFLREADTS_*` environment variables (`NFLREADTS_HTTP_TIMEOUT`, `NFLREADTS_HTTP_RETRIES`, `NFLREADTS_HTTP_CONCURRENCY`, `NFLREADTS_CACHE_ENABLED`, `NFLREADTS_CACHE_TTL`, `NFLREADTS_CACHE_MAX_SIZE`, `NFLREADTS_CACHE_MAX_BYTES`, `NFLREADTS_CACHE_STORAGE`, `NFLREADTS_CACHE_DIR`, `NFLREADTS_DATA_SOURCE_BASE_URL`, `NFLREADTS_LOGGING_DEBUG`, `NFLREADTS_LOGGING_LEVEL`) are read automatically at startup. `.env` files in the working directory are not loaded automatically.
 
-```typescript
-// Load multiple seasons in parallel
-const multiSeasonResult = await loadRosters([2022, 2023]);
-if (multiSeasonResult.ok) {
-  console.log(`Loaded ${multiSeasonResult.value.length} total roster entries`);
-}
+Transient HTTP status codes (`404`, `408`, `429`, `500`, `502`, `503`, `504`), timeouts, and network errors are retried up to `1 + retries` total attempts (default 3), honoring `Retry-After` up to 60 seconds. Failed downloads are never cached.
 
-// Load all available seasons
-const allPbpResult = await loadPbp(true);
+## Development
 
-// Parquet is the default; pass 'csv' if you need CSV
-const csvResult = await loadRosters(2023, { format: 'csv' });
+```bash
+npm install
+npm run validate
+npm run build
+node scripts/live-smoke.mjs
 ```
-
-### Player Stats and Participation
-
-```typescript
-// Load player stats with weekly breakdown
-const weeklyStatsResult = await loadPlayerStats(2023, { summaryLevel: 'week' });
-
-// Load player stats aggregated for regular season
-const regStatsResult = await loadPlayerStats(2023, { summaryLevel: 'reg' });
-
-// Load participation/snap count data (2016+)
-const participationResult = await loadParticipation(2023);
-```
-
-### Input Validation
-
-nflreadts provides comprehensive input validation to catch errors early and provide clear feedback:
-
-```typescript
-import {
-  validateSeason,
-  validateWeek,
-  validateTeam,
-  validateSeasons,
-  assertValidSeason,
-} from '@nflverse/nflreadts';
-
-// Validate with type coercion (accepts strings or numbers)
-const seasonResult = validateSeason('2023', { coerce: true });
-if (seasonResult.valid) {
-  console.log(`Season ${seasonResult.value} is valid`);
-} else {
-  console.error(seasonResult.error?.message);
-  // "Invalid season: 1990. Must be between 1999 and 2025"
-}
-
-// Validate week by season type
-const weekResult = validateWeek(19, { seasonType: 'POST' }); // Playoffs
-if (weekResult.valid) {
-  console.log(`Week ${weekResult.value} is valid for POST season`);
-}
-
-// Validate and normalize team abbreviations
-const teamResult = validateTeam('kc', { normalize: true });
-// teamResult.value === 'KC'
-
-// Validate multiple values at once
-const seasonsResult = validateSeasons(['2020', '2021', '2022'], { coerce: true });
-if (seasonsResult.valid) {
-  await loadSchedules(seasonsResult.value);
-}
-
-// Assert validation (throws on invalid input)
-try {
-  assertValidSeason(1990); // Throws ValidationError
-} catch (error) {
-  console.error(error.message);
-  console.error(error.context); // { season: 1990, minSeason: 1999, maxSeason: 2025 }
-}
-```
-
-**Validation Rules:**
-
-- **Seasons**: Must be 1999-present (+1 for scheduling)
-- **Weeks**:
-  - Regular season (REG): 1-18
-  - Postseason (POST): 19-22
-  - Preseason (PRE): 1-4
-- **Teams**: Must be valid current or historical NFL team abbreviations
-- **Formats**: Must be one of: csv, parquet, json, rds
-
-All data loaders automatically validate inputs before making API calls. For detailed validation documentation, see the [Validation Guide](docs/VALIDATION.md).
-
-For more examples and detailed documentation, see the [API documentation](docs/) (coming soon).
-
-## Related Projects
-
-This project is part of the nflverse ecosystem:
-
-- [nflreadr](https://github.com/nflverse/nflreadr) - R package for NFL data
-- [nflreadpy](https://github.com/nflverse/nflreadpy) - Python package for NFL data
-- [nflverse](https://github.com/nflverse) - The complete nflverse organization
-
-## Contributing
-
-We welcome contributions! Please see our [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on how to get involved.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## Acknowledgments
-
-This project is developed with approval from the nflverse team. Special thanks to the maintainers of nflreadr and nflreadpy for their foundational work.
-
-## Contact
-
-- **Issues**: Please report bugs and feature requests via [GitHub Issues](https://github.com/YOUR_USERNAME/nflreadts/issues)
-- **Discussions**: For questions and community discussion, use [GitHub Discussions](https://github.com/YOUR_USERNAME/nflreadts/discussions)
-
----
-
-Built with ❤️ for the NFL data community
+MIT

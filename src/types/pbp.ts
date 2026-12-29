@@ -1,8 +1,3 @@
-/**
- * Play-by-play data type definitions
- * @module types/pbp
- */
-
 import type {
   DateString,
   Down,
@@ -11,9 +6,9 @@ import type {
   Season,
   SeasonType,
   TeamAbbr,
-  Timestamp,
   Week,
-} from './common';
+} from './common.js';
+import type { LoadOptions } from './utils.js';
 
 /**
  * Play-by-play record
@@ -24,7 +19,6 @@ import type {
  * additional fields through index signature.
  */
 export interface PlayByPlayRecord {
-  // ===== IDENTIFIERS =====
   /** Unique identifier for the play */
   play_id: number;
   /** Ten digit game identifier */
@@ -40,7 +34,6 @@ export interface PlayByPlayRecord {
   /** Game date in YYYY-MM-DD format */
   game_date: DateString;
 
-  // ===== TEAMS =====
   /** Home team abbreviation */
   home_team: TeamAbbr;
   /** Away team abbreviation */
@@ -52,7 +45,6 @@ export interface PlayByPlayRecord {
   /** Whether possession team is home or away */
   posteam_type: 'home' | 'away' | null;
 
-  // ===== FIELD POSITION =====
   /** Numeric yards from opponent's end zone (0-100) */
   yardline_100: number | null;
   /** Which team's side of field */
@@ -60,7 +52,6 @@ export interface PlayByPlayRecord {
   /** String describing yard line at end of play */
   end_yard_line: string | null;
 
-  // ===== DOWN & DISTANCE =====
   /** Down number (1-4) */
   down: Down | null;
   /** Yards to go for first down */
@@ -68,7 +59,6 @@ export interface PlayByPlayRecord {
   /** Binary indicator for whether play is in goal down situation */
   goal_to_go: 0 | 1 | null;
 
-  // ===== PLAY DETAILS =====
   /** Type of play */
   play_type:
     | 'pass'
@@ -86,7 +76,6 @@ export interface PlayByPlayRecord {
   /** Net yards gained or lost on play */
   yards_gained: number | null;
 
-  // ===== PASSING =====
   /** Pass length category */
   pass_length: 'short' | 'deep' | null;
   /** Pass location on field */
@@ -114,7 +103,6 @@ export interface PlayByPlayRecord {
   /** Receiving yards */
   receiving_yards: number | null;
 
-  // ===== RUSHING =====
   /** Run location on field */
   run_location: 'left' | 'middle' | 'right' | null;
   /** Run gap */
@@ -128,7 +116,6 @@ export interface PlayByPlayRecord {
   /** Rushing yards */
   rushing_yards: number | null;
 
-  // ===== SCORING =====
   /** Binary indicator for touchdown */
   touchdown: 0 | 1 | null;
   /** Binary indicator for passing touchdown */
@@ -150,7 +137,6 @@ export interface PlayByPlayRecord {
   /** Two point conversion result */
   two_point_conv_result: 'success' | 'failure' | null;
 
-  // ===== SCORE =====
   /** Home team score at start of play */
   total_home_score: number | null;
   /** Away team score at start of play */
@@ -166,7 +152,6 @@ export interface PlayByPlayRecord {
   /** Defensive team score after play */
   defteam_score_post: number | null;
 
-  // ===== EXPECTED POINTS (EPA) =====
   /** Expected points for possession team at start of play */
   ep: number | null;
   /** Expected points added by play */
@@ -174,7 +159,6 @@ export interface PlayByPlayRecord {
   /** Binary indicator for EPA > 0 */
   success: 0 | 1 | null;
 
-  // ===== WIN PROBABILITY (WP) =====
   /** Win probability for possession team at start of play */
   wp: number | null;
   /** Win probability for home team */
@@ -184,7 +168,6 @@ export interface PlayByPlayRecord {
   /** Win probability added by play */
   wpa: number | null;
 
-  // ===== DEFENSIVE PLAYS =====
   /** Binary indicator for sack */
   sack: 0 | 1 | null;
   /** Binary indicator for interception */
@@ -193,12 +176,9 @@ export interface PlayByPlayRecord {
   fumble: 0 | 1 | null;
   /** Binary indicator for fumble lost */
   fumble_lost: 0 | 1 | null;
-  /** Binary indicator for tackle for loss */
-  tackle_for_loss: 0 | 1 | null;
   /** Binary indicator for safety */
   safety: 0 | 1 | null;
 
-  // ===== SPECIAL TEAMS =====
   /** Binary indicator for kickoff attempt */
   kickoff_attempt: 0 | 1 | null;
   /** Binary indicator for punt attempt */
@@ -210,7 +190,6 @@ export interface PlayByPlayRecord {
   /** Punt returner player name */
   punt_returner_player_name: string | null;
 
-  // ===== TIME & CLOCK =====
   /** Seconds remaining in quarter */
   quarter_seconds_remaining: number | null;
   /** Seconds remaining in game */
@@ -218,11 +197,10 @@ export interface PlayByPlayRecord {
   /** Quarter number (5 = overtime) */
   qtr: number | null;
   /** Time of day in UTC */
-  time_of_day: Timestamp | null;
+  time_of_day: string | null;
   /** Play clock time */
-  play_clock: number | null;
+  play_clock: string | number | null;
 
-  // ===== DRIVE INFORMATION =====
   /** Drive number in game */
   drive: number | null;
   /** Number of plays in current drive */
@@ -234,7 +212,6 @@ export interface PlayByPlayRecord {
   /** Whether drive ended in a score */
   drive_ended_with_score: 0 | 1 | null;
 
-  // ===== GAME SITUATION =====
   /** Binary indicator for timeout */
   timeout: 0 | 1 | null;
   /** Team that called timeout */
@@ -252,20 +229,10 @@ export interface PlayByPlayRecord {
   /** Total points over/under line */
   total_line: number | null;
 
-  // ===== ADDITIONAL FIELDS =====
   /** Allow for additional fields from the 372+ column dataset */
   [key: string]: string | number | null | undefined;
 }
 
-/**
- * Array of play-by-play records
- */
 export type PlayByPlayData = PlayByPlayRecord[];
 
-/**
- * Options for loading play-by-play data
- */
-export interface LoadPbpOptions {
-  /** File format to load. Defaults to 'parquet'; pass 'csv' if you need it. */
-  format?: 'csv' | 'parquet';
-}
+export type LoadPbpOptions = LoadOptions<PlayByPlayRecord>;

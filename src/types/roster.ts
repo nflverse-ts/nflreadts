@@ -1,14 +1,6 @@
-/**
- * Roster-related type definitions
- * @module types/roster
- */
-
 import type { DateString, GameType, Season, TeamAbbr } from './common.js';
 import type { LoadOptions } from './utils.js';
 
-/**
- * Roster status codes
- */
 export type RosterStatus =
   | 'ACT' // Active
   | 'RES' // Reserve
@@ -53,7 +45,7 @@ export interface RosterRecord {
   /**
    * Jersey number
    */
-  jersey_number: number | null;
+  jersey_number: number | string | null;
 
   /**
    * Roster status
@@ -78,7 +70,7 @@ export interface RosterRecord {
   /**
    * Birth date
    */
-  birth_date: DateString | null;
+  birth_date: Date | DateString | null;
 
   /**
    * Height in inches
@@ -96,11 +88,6 @@ export interface RosterRecord {
   college: string | null;
 
   /**
-   * High school attended
-   */
-  high_school: string | null;
-
-  /**
    * GSIS ID (primary play-by-play identifier)
    */
   gsis_id: string | null;
@@ -108,7 +95,7 @@ export interface RosterRecord {
   /**
    * ESPN player ID
    */
-  espn_id: number | null;
+  espn_id: string | number | null;
 
   /**
    * Sportradar player ID
@@ -118,17 +105,17 @@ export interface RosterRecord {
   /**
    * Yahoo player ID
    */
-  yahoo_id: number | null;
+  yahoo_id: string | number | null;
 
   /**
    * Rotowire player ID
    */
-  rotowire_id: number | null;
+  rotowire_id: string | number | null;
 
   /**
    * Pro Football Focus player ID
    */
-  pff_id: number | null;
+  pff_id: string | number | null;
 
   /**
    * Pro Football Reference player ID
@@ -138,7 +125,7 @@ export interface RosterRecord {
   /**
    * FantasyData player ID
    */
-  fantasy_data_id: number | null;
+  fantasy_data_id: string | number | null;
 
   /**
    * Sleeper API player ID
@@ -193,7 +180,7 @@ export interface RosterRecord {
   /**
    * ESB ID hash identifier
    */
-  smart_id: number | null;
+  smart_id: string | number | null;
 
   /**
    * First year eligible to play in NFL
@@ -216,14 +203,4 @@ export interface RosterRecord {
   draft_number: number | null;
 }
 
-/**
- * Options for loading roster data
- */
-export interface LoadRostersOptions extends LoadOptions {
-  /**
-   * File format to use
-   * Defaults to 'parquet'; pass 'csv' if you need it.
-   * @default 'parquet'
-   */
-  format?: 'csv' | 'parquet';
-}
+export type LoadRostersOptions = LoadOptions<RosterRecord>;

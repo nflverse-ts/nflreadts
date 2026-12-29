@@ -1,12 +1,8 @@
-/**
- * Data loading functions
- * @module data
- */
-
 export { loadCombine } from './combine.js';
 export { loadContracts } from './contracts.js';
 export { loadDepthCharts } from './depth-charts.js';
 export { loadDraftPicks } from './draft-picks.js';
+export { loadEspnQbr } from './espn-qbr.js';
 export { loadFfOpportunity } from './ff-opportunity.js';
 export { loadFfPlayerids } from './ff-playerids.js';
 export { loadFfRankings } from './ff-rankings.js';
@@ -26,3 +22,4 @@ export { loadSnapCounts } from './snap-counts.js';
 export { loadTeamStats } from './team-stats.js';
 export { loadTeams } from './teams.js';
 export { loadTrades } from './trades.js';
+export { loadTransactions } from './transactions.js';

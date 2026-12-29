@@ -1,8 +1,3 @@
-/**
- * NFL Combine data types
- * @module types/combine
- */
-
 import type { Season } from './common.js';
 import type { LoadOptions } from './utils.js';
 
@@ -114,14 +109,4 @@ export interface CombineRecord {
   [key: string]: string | number | boolean | null | undefined;
 }
 
-/**
- * Options for loading combine data
- */
-export interface LoadCombineOptions extends LoadOptions {
-  /**
-   * File format to use
-   * Defaults to 'parquet'; pass 'csv' if you need it.
-   * @default 'parquet'
-   */
-  format?: 'csv' | 'parquet';
-}
+export type LoadCombineOptions = LoadOptions<CombineRecord>;

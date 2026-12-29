@@ -1,8 +1,3 @@
-/**
- * Schedule and game data types
- * @module types/schedule
- */
-
 import type { Season, TeamAbbr, Week } from './common.js';
 import type { LoadOptions } from './utils.js';
 
@@ -12,9 +7,6 @@ import type { LoadOptions } from './utils.js';
  */
 export type ScheduleGameType = 'REG' | 'WC' | 'DIV' | 'CON' | 'SB' | 'PRE';
 
-/**
- * Day of the week
- */
 export type Weekday =
   | 'Sunday'
   | 'Monday'
@@ -24,19 +16,10 @@ export type Weekday =
   | 'Friday'
   | 'Saturday';
 
-/**
- * Game location type
- */
 export type LocationType = 'Home' | 'Neutral';
 
-/**
- * Stadium roof type
- */
 export type RoofType = 'outdoors' | 'dome' | 'closed' | 'open' | 'retractable';
 
-/**
- * Stadium surface type
- */
 export type SurfaceType = 'grass' | 'turf' | 'fieldturf' | 'astroturf' | 'matrixturf' | 'sportturf';
 
 /**
@@ -143,7 +126,7 @@ export interface ScheduleRecord {
   /**
    * NFL Game Statistics and Information System ID
    */
-  gsis: string | null;
+  gsis: number | string | null;
 
   /**
    * NFL detail page ID
@@ -158,7 +141,7 @@ export interface ScheduleRecord {
   /**
    * Pro Football Focus game ID
    */
-  pff: string | null;
+  pff: number | string | null;
 
   /**
    * ESPN game ID
@@ -168,7 +151,7 @@ export interface ScheduleRecord {
   /**
    * FantasyData / numberFire / The Football Database game ID
    */
-  ftn: string | null;
+  ftn: number | string | null;
 
   /**
    * Away team rest days since previous game
@@ -292,14 +275,4 @@ export interface ScheduleRecord {
   stadium_id: string | null;
 }
 
-/**
- * Options for loading schedule data
- */
-export interface LoadSchedulesOptions extends LoadOptions {
-  /**
-   * File format to use
-   * Defaults to 'parquet'; pass 'csv' if you need it.
-   * @default 'parquet'
-   */
-  format?: 'csv' | 'parquet';
-}
+export type LoadSchedulesOptions = LoadOptions<ScheduleRecord>;

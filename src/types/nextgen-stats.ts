@@ -1,10 +1,6 @@
-/**
- * Next Gen Stats type definitions
- * @module types/nextgen-stats
- */
-
 import type { Season, SeasonType, TeamAbbr, Week } from './common.js';
 import type { NgsStatType } from '../utils/url.js';
+import type { LoadOptions } from './utils.js';
 
 /**
  * Next Gen Stats record
@@ -22,7 +18,6 @@ import type { NgsStatType } from '../utils/url.js';
  * @see https://nflreadr.nflverse.com/articles/dictionary_nextgen_stats.html
  */
 export interface NextgenStatsRecord {
-  // ===== IDENTIFIERS (all stat types) =====
   /** Season year */
   season: Season;
   /** Season type (REG or POST) */
@@ -46,7 +41,6 @@ export interface NextgenStatsRecord {
   /** Player short name (e.g. "P.Mahomes") */
   player_short_name: string | null;
 
-  // ===== PASSING METRICS (statType: 'passing') =====
   /** Average time to throw (seconds) */
   avg_time_to_throw?: number | null;
   /** Average completed air yards */
@@ -84,7 +78,6 @@ export interface NextgenStatsRecord {
   /** Maximum air distance */
   max_air_distance?: number | null;
 
-  // ===== RECEIVING METRICS (statType: 'receiving') =====
   /** Average cushion at snap (yards) */
   avg_cushion?: number | null;
   /** Average separation at catch (yards) */
@@ -108,7 +101,6 @@ export interface NextgenStatsRecord {
   /** Average yards after catch above expectation */
   avg_yac_above_expectation?: number | null;
 
-  // ===== RUSHING METRICS (statType: 'rushing') =====
   /** Rushing efficiency */
   efficiency?: number | null;
   /** Percent of attempts against 8+ defenders in the box */
@@ -142,10 +134,6 @@ export interface NextgenStatsRecord {
  * Note: Next Gen Stats are published as parquet only (no plain `.csv` asset
  * exists in the nflverse-data release), so there is no format option.
  */
-export interface LoadNextgenStatsOptions {
-  /**
-   * Stat category to load
-   * @default 'passing'
-   */
+export interface LoadNextgenStatsOptions extends LoadOptions<NextgenStatsRecord> {
   statType?: NgsStatType;
 }

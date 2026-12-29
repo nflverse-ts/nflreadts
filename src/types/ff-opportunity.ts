@@ -1,9 +1,5 @@
-/**
- * Fantasy football expected points (ffopportunity) type definitions
- * @module types/ff-opportunity
- */
-
 import type { GameId, Season, TeamAbbr, Week } from './common.js';
+import type { LoadOptions } from './utils.js';
 
 /**
  * Stat file to load
@@ -57,25 +53,7 @@ export interface FfOpportunityRecord {
   [key: string]: string | number | boolean | null | undefined;
 }
 
-/**
- * Options for loading ffopportunity expected points data
- */
-export interface LoadFfOpportunityOptions {
-  /**
-   * Stat file to load
-   * @default 'weekly'
-   */
+export interface LoadFfOpportunityOptions extends LoadOptions<FfOpportunityRecord> {
   statType?: FfOpportunityStatType;
-
-  /**
-   * Expected points model version (GitHub release tag prefix)
-   * @default 'latest'
-   */
   modelVersion?: FfOpportunityModelVersion;
-
-  /**
-   * File format to use (both are published; nflreadpy fetches parquet)
-   * @default 'csv'
-   */
-  format?: 'csv' | 'parquet';
 }

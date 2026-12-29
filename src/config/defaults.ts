@@ -1,65 +1,38 @@
-/**
- * Default configuration values
- * @module config/defaults
- */
-
 import { version } from '../version.js';
 
-import type { Environment, NflReadConfig } from './types.js';
+import type { Environment, NflReadConfig, PartialNflReadConfig } from './types.js';
 
-/**
- * Detect the current runtime environment
- * Checks for Node.js, browser, or unknown environment
- *
- * @returns Environment type ('node', 'browser', or 'unknown')
- *
- * @example
- * ```typescript
- * const env = detectEnvironment();
- * if (env === 'node') {
- *   console.log('Running in Node.js');
- * }
- * ```
- */
+const ONE_DAY_MS = 86_400_000;
+const MB = 1024 * 1024;
+
 export function detectEnvironment(): Environment {
-  // Check for Node.js
-  if (typeof process !== 'undefined' && process.versions?.node) {
+  if (typeof process !== 'undefined' && Boolean(process.versions?.node)) {
     return 'node';
   }
-
-  // Check for browser
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
-  const hasWindow = typeof (globalThis as any).window !== 'undefined';
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
-  const hasDocument = typeof (globalThis as any).document !== 'undefined';
-
-  if (hasWindow && hasDocument) {
+  if ('window' in globalThis && 'document' in globalThis) {
     return 'browser';
   }
-
   return 'unknown';
 }
 
-/**
- * Default configuration values
- */
 export const DEFAULT_CONFIG: NflReadConfig = {
   http: {
-    timeout: 30000, // 30 seconds
-    retries: 3,
-    retryDelay: 1000, // 1 second
+    timeout: 30_000,
+    retries: 2,
+    retryDelay: 1_000,
+    concurrency: 6,
     userAgent: `nflreadts/${version}`,
     headers: {},
   },
   cache: {
     enabled: true,
-    ttl: 3600000, // 1 hour
+    ttl: ONE_DAY_MS,
     maxSize: 100,
+    maxBytes: 128 * MB,
     storage: 'memory',
   },
   dataSources: {
     baseUrl: 'https://github.com/nflverse/nflverse-data/releases/download',
-    mirrors: [],
   },
   logging: {
     debug: false,
@@ -67,37 +40,16 @@ export const DEFAULT_CONFIG: NflReadConfig = {
   },
 };
 
-/**
- * Get environment-specific default overrides
- * Returns configuration adjustments based on the runtime environment
- *
- * @param env - Environment type
- * @returns Partial configuration with environment-specific defaults
- *
- * @example
- * ```typescript
- * const defaults = getEnvironmentDefaults('browser');
- * // Returns browser-optimized config (smaller cache, etc.)
- * ```
- */
-export function getEnvironmentDefaults(env: Environment): Partial<NflReadConfig> {
-  switch (env) {
-    case 'node':
-      return {
-        // Could enable persistent cache in Node.js
-        // No overrides needed for now
-      };
-    case 'browser':
-      return {
-        cache: {
-          // Browser has memory constraints
-          maxSize: 50,
-          enabled: true,
-          ttl: 1800000, // 30 minutes
-          storage: 'memory',
-        },
-      };
-    default:
-      return {};
+export function getEnvironmentDefaults(env: Environment): PartialNflReadConfig {
+  if (env === 'browser') {
+    return {
+      cache: {
+        maxSize: 50,
+        maxBytes: 32 * MB,
+        ttl: 1_800_000,
+        storage: 'memory',
+      },
+    };
   }
+  return {};
 }

@@ -3,6 +3,7 @@ export type {
   DateString,
   Division,
   Down,
+  GameType,
   Position,
   Season,
   SeasonType,
@@ -13,5 +14,3 @@ export type {
 export type PlayerId = string;
 
 export type GameId = string;
-
-export type GameType = 'REG' | 'WC' | 'DIV' | 'CON' | 'SB';

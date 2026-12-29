@@ -1,7 +1,6 @@
-export interface NflverseMetadata {
-  readonly nflverseType?: string;
-  readonly nflverseTimestamp?: string;
-}
+import type { NflverseMetadata } from '@nflverse/types';
+
+export type { NflverseMetadata } from '@nflverse/types';
 
 const metadataStore = new WeakMap<readonly unknown[], NflverseMetadata>();
 

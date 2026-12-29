@@ -62,7 +62,7 @@ describe('errors, Result helpers, and package metadata', () => {
     expect(mapError(ok, () => 'x')).toBe(ok);
   });
 
-  it('keeps fallback version aligned with package.json', () => {
+  it('keeps version aligned with package.json', () => {
     const pkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as {
       version: string;
     };

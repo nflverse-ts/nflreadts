@@ -175,7 +175,25 @@ const checks = [
     },
   ],
   ["loadFfRankings('draft')", () => loadFfRankings('draft')],
-  [`loadFfOpportunity(${SEASON})`, () => loadFfOpportunity(SEASON)],
+  [
+    `loadFfOpportunity(${SEASON})`,
+    () => loadFfOpportunity(SEASON),
+    (rows) => {
+      if (typeof rows[0]?.season !== 'number') {
+        throw new Error(`expected numeric season, got ${typeof rows[0]?.season}`);
+      }
+    },
+  ],
+  [
+    `loadFfOpportunity(${SEASON}, pbp_pass)`,
+    () => loadFfOpportunity(SEASON, { statType: 'pbp_pass' }),
+    (rows) => {
+      const sample = rows.find((r) => r.down !== null && r.qtr !== null);
+      if (!sample || typeof sample.down !== 'number' || typeof sample.qtr !== 'number') {
+        throw new Error('expected numeric down and qtr on ff_opportunity pbp_pass');
+      }
+    },
+  ],
 ];
 
 let failures = 0;

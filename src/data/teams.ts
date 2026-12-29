@@ -13,8 +13,6 @@ export async function loadTeams(
   return loadSnapshot<TeamRecord>({
     url: (format) => buildTeamsUrl(format),
     options: loadOptions,
-    ...(current
-      ? { transform: (rows) => rows.filter((t) => CURRENT_TEAM_SET.has(t.team_abbr)) }
-      : {}),
+    ...(current ? { filterColumn: 'team_abbr', filterValues: CURRENT_TEAM_SET } : {}),
   });
 }

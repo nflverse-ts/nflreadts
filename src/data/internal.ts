@@ -1,3 +1,4 @@
+import { evictCachedBytes } from '../client/cache.js';
 import { fetchAssetBytes, maybeDecompressGzip } from '../client/fetch.js';
 import { getConfig } from '../config/manager.js';
 import type { Season } from '../types/common.js';
@@ -48,15 +49,23 @@ export async function fetchAndParse<T>(
     ...(options.filterValues !== undefined ? { filterValues: options.filterValues } : {}),
   };
 
-  if (format === 'parquet') {
-    const parsed = await parseParquet<T>(bytes, parseOpts);
-    attachMetadata(parsed.rows, parsed.metadata);
-    return parsed;
-  }
+  try {
+    if (format === 'parquet') {
+      const parsed = await parseParquet<T>(bytes, parseOpts);
+      attachMetadata(parsed.rows, parsed.metadata);
+      return parsed;
+    }
 
-  const raw = await maybeDecompressGzip(bytes);
-  const rows = parseCsv<T>(raw, parseOpts);
-  return { rows, metadata: {} };
+    const raw = await maybeDecompressGzip(bytes);
+    const rows = parseCsv<T>(raw, parseOpts);
+    return { rows, metadata: {} };
+  } catch (error) {
+    const useCache = options.cache ?? getConfig().cache.enabled;
+    if (useCache) {
+      await evictCachedBytes(url);
+    }
+    throw error;
+  }
 }
 
 export function concatSeasons<T>(arrays: readonly T[][]): T[] {
@@ -87,11 +96,17 @@ export async function mapWithConcurrency<I, O>(
   const limit = Math.max(1, Math.min(Math.floor(concurrency), items.length));
   const results = new Array<O>(items.length);
   let nextIndex = 0;
+  let failed = false;
 
   async function worker(): Promise<void> {
-    while (nextIndex < items.length) {
+    while (!failed && nextIndex < items.length) {
       const idx = nextIndex++;
-      results[idx] = await fn(items[idx]!, idx);
+      try {
+        results[idx] = await fn(items[idx]!, idx);
+      } catch (err) {
+        failed = true;
+        throw err;
+      }
     }
   }
 
@@ -179,6 +194,8 @@ export interface SnapshotLoaderSpec<T> {
   url: (format: DataFileFormat) => string;
   defaultFormat?: DataFileFormat;
   options?: LoadOptions<T>;
+  filterColumn?: string;
+  filterValues?: ReadonlySet<unknown>;
   transform?: (rows: T[]) => T[];
 }
 
@@ -190,7 +207,12 @@ export async function loadSnapshot<T>(
 
   try {
     assertValidFormat(format);
-    const { rows, metadata } = await fetchAndParse<T>(spec.url(format), format, options);
+    const { rows, metadata } = await fetchAndParse<T>(spec.url(format), format, {
+      ...options,
+      ...(spec.filterColumn !== undefined && spec.filterValues !== undefined
+        ? { filterColumn: spec.filterColumn, filterValues: spec.filterValues }
+        : {}),
+    });
     const out = spec.transform ? spec.transform(rows) : rows;
     if (out !== rows) {
       copyMetadata(rows, out);
@@ -263,6 +285,7 @@ export interface PerSeasonLoaderSpec<T> {
   defaultFormat?: DataFileFormat;
   url: (season: Season, format: DataFileFormat) => string;
   options?: LoadOptions<T>;
+  transform?: (rows: T[]) => T[];
 }
 
 export async function loadPerSeason<T>(
@@ -288,7 +311,11 @@ export async function loadPerSeason<T>(
     const combined = concatSeasons(assets.map((a) => a.rows));
     const lastMeta = assets[assets.length - 1]?.metadata;
     attachMetadata(combined, lastMeta);
-    return Ok(combined);
+    const out = spec.transform ? spec.transform(combined) : combined;
+    if (out !== combined) {
+      copyMetadata(combined, out);
+    }
+    return Ok(out);
   } catch (error) {
     return Err(toNflReadError(error));
   }

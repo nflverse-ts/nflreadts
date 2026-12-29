@@ -10,9 +10,3 @@ export interface LoadOptions<T = Record<string, unknown>> {
   forceRefresh?: boolean;
   signal?: AbortSignal;
 }
-
-export interface NormalizeSeasonsOptions {
-  minSeason?: number;
-  maxSeason?: number;
-  defaultSeason?: number;
-}

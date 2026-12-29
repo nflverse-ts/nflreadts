@@ -67,6 +67,66 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+async function readResponseBytes(
+  response: Response,
+  signal: AbortSignal,
+  onActivity: () => void
+): Promise<ArrayBuffer> {
+  if (!response.body) {
+    return response.arrayBuffer();
+  }
+
+  const reader = response.body.getReader();
+  const onAbort = () => {
+    void reader.cancel().catch(() => undefined);
+  };
+  signal.addEventListener('abort', onAbort, { once: true });
+
+  const chunks: Uint8Array[] = [];
+  let totalLength = 0;
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (signal.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        onActivity();
+        chunks.push(value);
+        totalLength += value.byteLength;
+      }
+    }
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+    reader.releaseLock();
+  }
+
+  if (chunks.length === 0) return new ArrayBuffer(0);
+  if (chunks.length === 1) {
+    const only = chunks[0]!;
+    if (
+      only.buffer instanceof ArrayBuffer &&
+      only.byteOffset === 0 &&
+      only.byteLength === only.buffer.byteLength
+    ) {
+      return only.buffer;
+    }
+    const copy = new Uint8Array(only.byteLength);
+    copy.set(only);
+    return copy.buffer;
+  }
+
+  const out = new Uint8Array(totalLength);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out.buffer;
+}
+
 async function fetchWithRetries(url: string, sharedSignal: AbortSignal): Promise<ArrayBuffer> {
   const { http } = getConfig();
   const maxTries = 1 + Math.max(0, Math.floor(http.retries));
@@ -83,29 +143,47 @@ async function fetchWithRetries(url: string, sharedSignal: AbortSignal): Promise
 
     const attemptController = new AbortController();
     let timedOut = false;
+    let lastActivity = Date.now();
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     const onSharedAbort = () => attemptController.abort();
     sharedSignal.addEventListener('abort', onSharedAbort, { once: true });
 
-    const timeoutId =
-      http.timeout > 0
-        ? setTimeout(() => {
-            timedOut = true;
-            attemptController.abort();
-          }, http.timeout)
-        : undefined;
+    const scheduleIdleCheck = (delay: number): void => {
+      timeoutId = setTimeout(() => {
+        const elapsed = Date.now() - lastActivity;
+        if (elapsed >= http.timeout) {
+          timedOut = true;
+          attemptController.abort();
+        } else {
+          scheduleIdleCheck(http.timeout - elapsed);
+        }
+      }, delay);
+    };
+
+    if (http.timeout > 0) {
+      scheduleIdleCheck(http.timeout);
+    }
 
     try {
       logMessage('debug', `Fetching ${url} (attempt ${attempt}/${maxTries})`);
       const response = await fetch(url, { headers, signal: attemptController.signal });
 
       if (response.ok) {
-        return await response.arrayBuffer();
+        lastActivity = Date.now();
+        if (http.timeout <= 0) {
+          return await response.arrayBuffer();
+        }
+        return await readResponseBytes(response, attemptController.signal, () => {
+          lastActivity = Date.now();
+        });
       }
 
       const status = response.status;
+      const delayMs = computeRetryDelayMs(response, attempt, http.retryDelay);
+      void response.body?.cancel().catch(() => undefined);
+
       if (attempt < maxTries && TRANSIENT_STATUS_CODES.has(status)) {
-        const delayMs = computeRetryDelayMs(response, attempt, http.retryDelay);
         logMessage('debug', `Transient HTTP ${status} for ${url}, retrying in ${delayMs}ms`);
         await sleep(delayMs, sharedSignal);
         continue;
@@ -178,6 +256,9 @@ function awaitWithCallerAbort(
     const onAbort = () => {
       entry.waiters--;
       if (entry.waiters <= 0) {
+        if (inFlight.get(url) === entry) {
+          inFlight.delete(url);
+        }
         entry.controller.abort();
       }
       reject(new RequestAbortedError(`Request aborted: ${url}`, { url }));
@@ -252,7 +333,7 @@ export async function fetchAssetBytes(
   }
 
   if (useCache && !forceRefresh) {
-    const cached = getMemoryCachedBytes(url);
+    const cached = getMemoryCachedBytes(url, cacheTtl);
     if (cached !== undefined) {
       logMessage('debug', `Cache hit: ${url}`);
       return cached;

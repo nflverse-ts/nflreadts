@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   DataNotFoundError,
+  InvalidDataError,
   RequestAbortedError,
   ValidationError,
   clearCache,
@@ -99,6 +100,13 @@ describe('data loaders (real fetch + parser integration)', () => {
     expect(all.ok).toBe(true);
     if (!all.ok) return;
     expect(all.value).toHaveLength(36);
+
+    // Projected current=true still filters by team_abbr without returning team_abbr
+    const projected = await loadTeams({ columns: ['team_name', 'team_color'] });
+    expect(projected.ok).toBe(true);
+    if (!projected.ok) return;
+    expect(projected.value).toHaveLength(32);
+    expect(Object.keys(projected.value[0]!)).toEqual(['team_name', 'team_color']);
     expect(urls).toHaveLength(1);
     expect(urls[0]).toContain('/teams/teams_colors_logos.parquet');
   });
@@ -274,6 +282,48 @@ describe('data loaders (real fetch + parser integration)', () => {
     expect(res.value[0]?.['epa']).toBe(1.25);
     expect(res.value[0]?.offense_players).toBe('00-2');
     expect(getMetadata(res.value)?.nflverseType).toBe('play-by-play participation');
+
+    const projected = await loadParticipation(2024, {
+      format: 'csv',
+      includePbp: true,
+      columns: ['epa', 'offense_players'],
+    });
+    expect(projected.ok).toBe(true);
+    if (!projected.ok) return;
+    expect(projected.value).toEqual([
+      { epa: 1.25, offense_players: '00-2' },
+      { epa: -0.5, offense_players: '00-1' },
+    ]);
+  });
+
+  it('evicts cached corrupt payloads on parse failure and stops launching new seasons after failure', async () => {
+    let calls = 0;
+    globalThis.fetch = vi.fn(() => {
+      calls++;
+      if (calls === 1) {
+        return Promise.resolve(new Response('not-parquet', { status: 200 }));
+      }
+      return Promise.resolve(new Response(abOf(teamsParquet), { status: 200 }));
+    });
+
+    const first = await loadTeams();
+    expect(first.ok).toBe(false);
+    if (!first.ok) expect(first.error).toBeInstanceOf(InvalidDataError);
+
+    const retry = await loadTeams();
+    expect(retry.ok).toBe(true);
+    expect(calls).toBe(2);
+
+    const started: string[] = [];
+    configure({ http: { retries: 0, retryDelay: 0, concurrency: 1 } });
+    globalThis.fetch = vi.fn((input) => {
+      started.push(urlOf(input));
+      return Promise.resolve(new Response('missing', { status: 404 }));
+    });
+
+    const multi = await loadPbp([2022, 2023, 2024], { format: 'csv' });
+    expect(multi.ok).toBe(false);
+    expect(started).toHaveLength(1);
   });
 
   it('rejects empty seasons, out-of-range seasons, invalid options, 404s, and aborts with typed errors', async () => {

@@ -16,7 +16,8 @@ function maxParticipationSeason(): Season {
 
 function joinParticipationWithPbp(
   participation: readonly ParticipationRecord[],
-  pbp: readonly PlayByPlayRecord[]
+  pbp: readonly PlayByPlayRecord[],
+  requestedColumns?: readonly string[]
 ): ParticipationRecord[] {
   const pbpByKey = new Map<string, PlayByPlayRecord>();
   for (const play of pbp) {
@@ -46,15 +47,30 @@ function joinParticipationWithPbp(
     return a.play_id - b.play_id;
   });
 
+  let output = joined;
+  if (requestedColumns && requestedColumns.length > 0) {
+    output = new Array<ParticipationRecord>(joined.length);
+    for (let i = 0; i < joined.length; i++) {
+      const src = joined[i]!;
+      const projected: Record<string, unknown> = {};
+      for (const col of requestedColumns) {
+        if (col in src) {
+          projected[col] = src[col];
+        }
+      }
+      output[i] = projected as ParticipationRecord;
+    }
+  }
+
   const baseMeta = getMetadata(participation);
-  attachMetadata(joined, {
+  attachMetadata(output, {
     ...(baseMeta?.nflverseTimestamp !== undefined
       ? { nflverseTimestamp: baseMeta.nflverseTimestamp }
       : {}),
     nflverseType: 'play-by-play participation',
   });
 
-  return joined;
+  return output;
 }
 
 export async function loadParticipation(
@@ -81,6 +97,11 @@ export async function loadParticipation(
       defaultSeason: maxSeason,
     });
 
+    const requestedColumns =
+      loadOptions.columns && loadOptions.columns.length > 0
+        ? [...new Set(loadOptions.columns)]
+        : undefined;
+
     const sharedOpts = {
       ...(loadOptions.format !== undefined ? { format: loadOptions.format } : {}),
       ...(loadOptions.cache !== undefined ? { cache: loadOptions.cache } : {}),
@@ -89,21 +110,34 @@ export async function loadParticipation(
       ...(loadOptions.signal !== undefined ? { signal: loadOptions.signal } : {}),
     };
 
+    const partOpts = requestedColumns
+      ? {
+          ...sharedOpts,
+          columns: [...new Set([...requestedColumns, 'nflverse_game_id', 'play_id'])],
+        }
+      : sharedOpts;
+    const pbpOpts = requestedColumns
+      ? {
+          ...sharedOpts,
+          columns: [...new Set([...requestedColumns, 'game_id', 'play_id'])],
+        }
+      : sharedOpts;
+
     const [partResult, pbpResult] = await Promise.all([
       loadPerSeason<ParticipationRecord>({
         seasons: seasonsToLoad,
         minSeason: MIN_PARTICIPATION_SEASON,
         maxSeason,
         url: (season, format) => buildParticipationUrl(season, format),
-        options: sharedOpts,
+        options: partOpts,
       }),
-      loadPbp(seasonsToLoad, sharedOpts),
+      loadPbp(seasonsToLoad, pbpOpts),
     ]);
 
     if (!partResult.ok) return partResult;
     if (!pbpResult.ok) return pbpResult;
 
-    return Ok(joinParticipationWithPbp(partResult.value, pbpResult.value));
+    return Ok(joinParticipationWithPbp(partResult.value, pbpResult.value, requestedColumns));
   } catch (error) {
     return Err(toNflReadError(error));
   }

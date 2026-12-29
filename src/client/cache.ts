@@ -27,13 +27,17 @@ export class MemoryByteCache {
     this.evictToFit(0, 0);
   }
 
-  get(key: string): ArrayBuffer | undefined {
+  get(key: string, maxAgeMs?: number): ArrayBuffer | undefined {
     const entry = this.entries.get(key);
     if (!entry) return undefined;
 
-    if (Date.now() - entry.cachedAt >= entry.ttl) {
+    const age = Date.now() - entry.cachedAt;
+    if (age >= entry.ttl) {
       this.entries.delete(key);
       this.totalBytes -= entry.byteLength;
+      return undefined;
+    }
+    if (maxAgeMs !== undefined && age >= maxAgeMs) {
       return undefined;
     }
 
@@ -41,14 +45,21 @@ export class MemoryByteCache {
     return entry.data;
   }
 
+  delete(key: string): void {
+    const existing = this.entries.get(key);
+    if (!existing) return;
+    this.entries.delete(key);
+    this.totalBytes -= existing.byteLength;
+  }
+
   private touch(key: string, entry: MemoryEntry): void {
     this.entries.delete(key);
     this.entries.set(key, entry);
   }
 
-  set(key: string, data: ArrayBuffer, ttl: number): void {
+  set(key: string, data: ArrayBuffer, ttl: number, cachedAt = Date.now()): void {
     const byteLength = data.byteLength;
-    if (this.maxEntries === 0 || byteLength > this.maxBytes) {
+    if (this.maxEntries === 0 || byteLength > this.maxBytes || Date.now() - cachedAt >= ttl) {
       return;
     }
 
@@ -62,7 +73,7 @@ export class MemoryByteCache {
 
     this.entries.set(key, {
       data,
-      cachedAt: Date.now(),
+      cachedAt,
       ttl,
       byteLength,
     });
@@ -133,7 +144,7 @@ async function readFilesystemCache(
   url: string,
   ttl: number,
   configuredDir?: string
-): Promise<ArrayBuffer | undefined> {
+): Promise<{ data: ArrayBuffer; cachedAt: number } | undefined> {
   try {
     const [fs, filePath] = await Promise.all([
       import('node:fs/promises'),
@@ -145,12 +156,18 @@ async function readFilesystemCache(
     } catch {
       return undefined;
     }
-    if (Date.now() - stat.mtimeMs >= ttl) {
-      await fs.unlink(filePath).catch(() => undefined);
+    const age = Date.now() - stat.mtimeMs;
+    if (age >= ttl) {
+      if (age >= Math.max(ttl, getConfig().cache.ttl)) {
+        await fs.unlink(filePath).catch(() => undefined);
+      }
       return undefined;
     }
     const buf = await fs.readFile(filePath);
-    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    return {
+      data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
+      cachedAt: stat.mtimeMs,
+    };
   } catch (error) {
     logMessage('warn', `Failed to read cache file for ${url}`, error);
     return undefined;
@@ -220,8 +237,8 @@ ConfigManager.subscribe((config) => {
   memoryCache.configure(config.cache.maxSize, config.cache.maxBytes);
 });
 
-export function getMemoryCachedBytes(url: string): ArrayBuffer | undefined {
-  return memoryCache.get(url);
+export function getMemoryCachedBytes(url: string, maxAgeMs?: number): ArrayBuffer | undefined {
+  return memoryCache.get(url, maxAgeMs);
 }
 
 export async function getDiskCachedBytes(
@@ -232,15 +249,25 @@ export async function getDiskCachedBytes(
   const { cacheDir } = getConfig().cache;
   const disk = await readFilesystemCache(url, ttl, cacheDir);
   if (disk !== undefined) {
-    memoryCache.set(url, disk, ttl);
+    memoryCache.set(url, disk.data, ttl, disk.cachedAt);
+    return disk.data;
   }
-  return disk;
+  return undefined;
 }
 
-export async function getCachedBytes(url: string, ttl: number): Promise<ArrayBuffer | undefined> {
-  const mem = memoryCache.get(url);
-  if (mem !== undefined) return mem;
-  return getDiskCachedBytes(url, ttl);
+export async function evictCachedBytes(url: string): Promise<void> {
+  memoryCache.delete(url);
+  if (isFilesystemCacheEnabled()) {
+    try {
+      const [fs, filePath] = await Promise.all([
+        import('node:fs/promises'),
+        filesystemCachePath(url, getConfig().cache.cacheDir),
+      ]);
+      await fs.unlink(filePath).catch(() => undefined);
+    } catch (error) {
+      logMessage('warn', `Failed to evict cache file for ${url}`, error);
+    }
+  }
 }
 
 export async function setCachedBytes(url: string, data: ArrayBuffer, ttl: number): Promise<void> {

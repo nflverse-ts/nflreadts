@@ -1,4 +1,4 @@
-import { parquetMetadata, parquetRead } from 'hyparquet';
+import { parquetMetadata, parquetRead, parquetSchema } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
 
 import { InvalidDataError } from '../types/error.js';
@@ -31,22 +31,15 @@ type CompiledColumnarFactory = (
 type CompiledRowBuilder = (values: unknown[]) => Record<string, unknown>;
 
 const FACTORY_CACHE_MAX = 128;
-const SAFE_COL_NAME_RE = /^[A-Za-z0-9_]+$/;
 const columnarFactoryCache = new Map<string, CompiledColumnarFactory>();
 const rowBuilderCache = new Map<string, CompiledRowBuilder>();
 let allowCodegen = true;
 
-function hasOnlySafeColNames(colNames: readonly string[]): boolean {
-  for (let i = 0; i < colNames.length; i++) {
-    if (!SAFE_COL_NAME_RE.test(colNames[i]!)) return false;
-  }
-  return true;
-}
-
 function compileSafeFactory<T>(body: string): T {
   // V8 only applies slack tracking and fast-mode hidden classes to fixed-property
-  // constructors; loop/spread/fromEntries fall back to dictionary mode (6-8x slower or heap).
-  // Callers gate every interpolated column name on SAFE_COL_NAME_RE before invoking this.
+  // constructors; plain loops incur ~2.3x slower CPU and ~6.7x heap, and object spread
+  // is ~7.8x slower. Every column name is encoded via JSON.stringify into a single
+  // valid ES2019+ string literal token before reaching Function.
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
   return (new Function(body) as () => T)();
 }
@@ -71,7 +64,7 @@ function fallbackMaterialize(
 }
 
 function getColumnarFactory(colNames: readonly string[]): CompiledColumnarFactory {
-  if (!allowCodegen || colNames.length === 0 || !hasOnlySafeColNames(colNames)) {
+  if (!allowCodegen || colNames.length === 0) {
     return (cols, count, indices) => fallbackMaterialize(colNames, cols, count, indices);
   }
 
@@ -105,7 +98,7 @@ function getColumnarFactory(colNames: readonly string[]): CompiledColumnarFactor
 }
 
 function getRowBuilder(colNames: readonly string[]): CompiledRowBuilder {
-  if (!allowCodegen || colNames.length === 0 || !hasOnlySafeColNames(colNames)) {
+  if (!allowCodegen || colNames.length === 0) {
     return (values) => {
       const obj: Record<string, unknown> = {};
       for (let i = 0; i < colNames.length; i++) {
@@ -212,10 +205,31 @@ export async function parseParquet<T = Record<string, unknown>>(
     let dropFilterColumn = false;
 
     if (columns && columns.length > 0) {
-      readColumns = [...columns];
-      if (filterColumn && filterValues && !readColumns.includes(filterColumn)) {
-        readColumns.push(filterColumn);
+      const availableCols = new Set(parquetSchema(meta).children.map((c) => c.element.name));
+      const selectedCols: string[] = [];
+      const seen = new Set<string>();
+      for (const col of columns) {
+        if (availableCols.has(col) && !seen.has(col)) {
+          seen.add(col);
+          selectedCols.push(col);
+        }
+      }
+      readColumns = selectedCols;
+      if (
+        filterColumn &&
+        filterValues &&
+        availableCols.has(filterColumn) &&
+        !seen.has(filterColumn)
+      ) {
+        readColumns = [...selectedCols, filterColumn];
         dropFilterColumn = true;
+      }
+      if (readColumns.length === 0) {
+        const emptyRows = new Array<T>(numRows);
+        for (let i = 0; i < numRows; i++) {
+          emptyRows[i] = {} as T;
+        }
+        return { rows: emptyRows, metadata };
       }
     }
 

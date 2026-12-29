@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   clearCache,
-  getCachedBytes,
+  getDiskCachedBytes,
+  getMemoryCachedBytes,
   getMemoryCacheStats,
   MemoryByteCache,
   setCachedBytes,
@@ -58,6 +59,8 @@ describe('MemoryByteCache', () => {
       vi.advanceTimersByTime(1_000);
       expect(cache.get('k1')).toBeUndefined();
       expect(cache.get('k2')).toBeDefined();
+      expect(cache.get('k2', 500)).toBeUndefined();
+      expect(cache.get('k2', 2_000)).toBeDefined();
 
       cache.set('k3', buf(20), 5_000);
       cache.configure(1, 25);
@@ -98,22 +101,26 @@ describe('Filesystem cache and clearCache()', () => {
     const cacheFiles = files.filter((f) => /^[0-9a-f]{32}\.parquet$/.test(f));
     expect(cacheFiles).toHaveLength(1);
 
-    // Clear memory only via resizing to 0 then restoring, then read back from disk
+    // Backdate disk file by 40s, clear memory, promote from disk, and verify mtime age is preserved
+    const cacheFilePath = join(dir, cacheFiles[0]!);
+    const fortySecAgo = new Date(Date.now() - 40_000);
+    await utimes(cacheFilePath, fortySecAgo, fortySecAgo);
     configure({ cache: { maxSize: 0 } });
     expect(getMemoryCacheStats().size).toBe(0);
     configure({ cache: { maxSize: 50 } });
 
-    const restored = await getCachedBytes(url, 60_000);
+    const restored = await getDiskCachedBytes(url, 60_000);
     expect(restored).toBeDefined();
     expect(new Uint8Array(restored!)[0]).toBe(7);
+    expect(getMemoryCachedBytes(url, 30_000)).toBeUndefined();
+    expect(getMemoryCachedBytes(url, 60_000)).toBeDefined();
 
     // Expire disk entry and verify miss + deletion
-    const cacheFilePath = join(dir, cacheFiles[0]!);
     const oldDate = new Date(Date.now() - 120_000);
     await utimes(cacheFilePath, oldDate, oldDate);
     configure({ cache: { maxSize: 0 } });
     configure({ cache: { maxSize: 50 } });
-    expect(await getCachedBytes(url, 60_000)).toBeUndefined();
+    expect(await getDiskCachedBytes(url, 60_000)).toBeUndefined();
 
     // Write another file, then clearCache() should keep unrelated files intact
     await setCachedBytes('https://example.com/a.csv', buf(8, 3), 60_000);

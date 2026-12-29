@@ -126,6 +126,95 @@ describe('fetchAssetBytes', () => {
     expect(new TextDecoder().decode(data)).toBe('shared-data');
   });
 
+  it('evicts in-flight entry immediately when sole waiter aborts so a follow-up request succeeds', async () => {
+    let calls = 0;
+    globalThis.fetch = vi.fn(
+      (_url, init) =>
+        new Promise<Response>((resolve, reject) => {
+          calls++;
+          if (calls === 1) {
+            init?.signal?.addEventListener('abort', () =>
+              reject(new DOMException('Aborted', 'AbortError'))
+            );
+            return;
+          }
+          resolve(new Response(bytesOf('fresh-data'), { status: 200 }));
+        })
+    );
+
+    const ac = new AbortController();
+    const first = fetchAssetBytes('https://example.com/rerequest.parquet', { signal: ac.signal });
+    ac.abort();
+    const second = fetchAssetBytes('https://example.com/rerequest.parquet');
+
+    await expect(first).rejects.toBeInstanceOf(RequestAbortedError);
+    expect(new TextDecoder().decode(await second)).toBe('fresh-data');
+    expect(calls).toBe(2);
+  });
+
+  it('respects shorter per-call cacheTtl on memory hits', async () => {
+    vi.useFakeTimers();
+    try {
+      let calls = 0;
+      globalThis.fetch = vi.fn(() => {
+        calls++;
+        return Promise.resolve(new Response(bytesOf(`v${calls}`), { status: 200 }));
+      });
+
+      const first = await fetchAssetBytes('https://example.com/ttl.csv', { cacheTtl: 60_000 });
+      expect(new TextDecoder().decode(first)).toBe('v1');
+
+      vi.advanceTimersByTime(5_000);
+      const staleForCaller = await fetchAssetBytes('https://example.com/ttl.csv', {
+        cacheTtl: 1_000,
+      });
+      expect(new TextDecoder().decode(staleForCaller)).toBe('v2');
+      expect(calls).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('uses an idle timeout that resets on body chunks and times out only when stalled', async () => {
+    configure({ http: { retries: 0, retryDelay: 0, timeout: 40 } });
+    const encoder = new TextEncoder();
+
+    globalThis.fetch = vi.fn(() => {
+      let count = 0;
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          return new Promise<void>((resolve) => {
+            setTimeout(() => {
+              if (count < 4) {
+                controller.enqueue(encoder.encode(`chunk${count++}-`));
+              } else {
+                controller.close();
+              }
+              resolve();
+            }, 20);
+          });
+        },
+      });
+      return Promise.resolve(new Response(stream, { status: 200 }));
+    });
+
+    const slowSteady = await fetchAssetBytes('https://example.com/steady.csv', { cache: false });
+    expect(new TextDecoder().decode(slowSteady)).toBe('chunk0-chunk1-chunk2-chunk3-');
+
+    globalThis.fetch = vi.fn(() => {
+      const stalled = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode('partial'));
+        },
+      });
+      return Promise.resolve(new Response(stalled, { status: 200 }));
+    });
+
+    await expect(
+      fetchAssetBytes('https://example.com/stalled.csv', { cache: false })
+    ).rejects.toBeInstanceOf(TimeoutError);
+  });
+
   it('throws TimeoutError when every attempt exceeds timeout', async () => {
     configure({ http: { retries: 1, retryDelay: 0, timeout: 15 } });
     globalThis.fetch = vi.fn(

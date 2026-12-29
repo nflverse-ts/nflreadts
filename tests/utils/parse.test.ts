@@ -37,6 +37,22 @@ describe('parseParquet', () => {
     expect(rows.map((r) => r.team_nick).sort()).toEqual(['Bills', 'Chiefs']);
   });
 
+  it('ignores unknown requested columns in Parquet just like CSV', async () => {
+    const ab = readFixtureBuffer(teamsFixturePath);
+    const mixed = await parseParquet<{ team_nick: string }>(ab, {
+      columns: ['team_nick', 'does_not_exist'],
+      filterColumn: 'team_abbr',
+      filterValues: new Set(['KC']),
+    });
+    expect(mixed.rows).toEqual([{ team_nick: 'Chiefs' }]);
+
+    const noneExist = await parseParquet<Record<string, unknown>>(ab, {
+      columns: ['does_not_exist'],
+    });
+    expect(noneExist.rows).toHaveLength(36);
+    expect(noneExist.rows[0]).toEqual({});
+  });
+
   it('throws InvalidDataError on corrupt parquet bytes', async () => {
     const bad = new TextEncoder().encode('not a parquet file');
     await expect(

@@ -52,7 +52,7 @@ export type { LoadTeamStatsOptions, TeamStatsRecord } from './team-stats.js';
 export type { AnyTeamAbbr, LoadTeamsOptions, TeamRecord } from './team.js';
 export type { LoadTradesOptions, TradeRecord } from './trades.js';
 export type { LoadTransactionsOptions, TransactionRecord } from './transactions.js';
-export type { DataFileFormat, LoadOptions, NormalizeSeasonsOptions } from './utils.js';
+export type { DataFileFormat, LoadOptions } from './utils.js';
 
 export type {
   Conference,
